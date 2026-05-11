@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+.env
+.env.local
+*.log
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Leftovers from the parent multi-project repo — not part of this prototype
+/Build a Dynamic Fake Data Generator in Excel VBA.docx
+/Calc Field Master Prompt
+/Full Code for Macro post.pdf
+/n8n Slack Agent
