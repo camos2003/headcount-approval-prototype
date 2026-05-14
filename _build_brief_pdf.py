@@ -73,24 +73,24 @@ section_style = ParagraphStyle(
     "Section",
     parent=base["Heading2"],
     fontName="Helvetica-Bold",
-    fontSize=10,
+    fontSize=9.5,
     textColor=colors.white,
     backColor=NAVY,
-    borderPadding=(3, 6, 3, 6),  # T, R, B, L
+    borderPadding=(2, 6, 2, 6),  # T, R, B, L
     leftIndent=0,
-    spaceBefore=3,
-    spaceAfter=2,
-    leading=12,
+    spaceBefore=2,
+    spaceAfter=1,
+    leading=11,
 )
 
 body_style = ParagraphStyle(
     "Body",
     parent=base["Normal"],
     fontName="Helvetica",
-    fontSize=8.4,
+    fontSize=8.2,
     textColor=colors.HexColor("#1F2937"),
-    leading=10.5,
-    spaceAfter=3,
+    leading=10,
+    spaceAfter=2,
 )
 
 # Used inside table cells (slightly tighter)
@@ -114,8 +114,8 @@ bullet_style = ParagraphStyle(
     parent=body_style,
     leftIndent=13,
     bulletIndent=2,
-    spaceAfter=1,
-    leading=10.5,
+    spaceAfter=0.5,
+    leading=10,
 )
 
 sub_label_style = ParagraphStyle(
@@ -160,18 +160,24 @@ story = []
 
 # Header
 story.append(Paragraph("Headcount Approval Portal &mdash; Architecture &amp; Hosting Brief", title_style))
-story.append(Paragraph("Technical overview for internal IT review", subtitle_style))
+story.append(Paragraph("Technical overview for internal IT review &middot; <i>Revised per IT feedback</i>", subtitle_style))
 
 # ---- Application Type ----
 story.append(section("Application Type"))
 story.append(
     body(
-        "Next.js 14 web application (App Router, client-rendered). "
-        "<b>Current state is a working prototype</b>: all data lives in each visitor's "
-        "browser via <font face='Courier'>localStorage</font>. There is no backend, no database, "
-        "no authentication, and no email integration today. The codebase demonstrates the "
-        "user experience, approval routing logic, decision tree, and data model &mdash; "
-        "production deployment requires adding the layers listed under \"Path to production\" below."
+        "<b>Two-tier web application:</b> a statically compiled single-page frontend served from a CDN or "
+        "static host, plus a separate backend API. The frontend is pure HTML/CSS/JS with no server-side "
+        "runtime; all dynamic behavior happens through HTTPS calls to the backend, which owns persistence, "
+        "authentication, and business logic."
+    )
+)
+story.append(
+    body(
+        "<b>Current prototype is structurally aligned with this model</b>: it is already a client-rendered "
+        "React app with Zustand + browser <font face='Courier'>localStorage</font> standing in for the "
+        "backend. Two small refactors convert it into a static-export bundle that drops straight into the "
+        "target architecture (see \"Path to production\")."
     )
 )
 
@@ -180,15 +186,15 @@ story.append(section("Technology Stack"))
 
 stack_rows = [
     ["Layer", "Technology"],
-    ["Frontend framework", "Next.js 14 (App Router) + React 18 + TypeScript"],
-    ["Build tool", "Next.js built-in (Webpack / SWC)"],
+    ["Frontend framework", "React 18 + TypeScript (Next.js static export, or Vite if preferred)"],
+    ["Build output", "Static HTML/CSS/JS bundle in <font face='Courier'>/out</font> &mdash; no Node.js runtime required"],
     ["Styling / UI", "Tailwind CSS v3 + shadcn/ui-style components"],
-    ["State management", "Zustand with persist middleware (browser localStorage)"],
+    ["State management", "Zustand &mdash; localStorage in dev/demo, swapped for fetch client in production"],
     ["Icons", "Lucide React"],
-    ["Backend", "None today. Production target TBD (see options below)."],
-    ["Authentication", "None today. Production target: Microsoft Entra ID via NextAuth.js"],
-    ["Database", "None today. Production target: Azure SQL or PostgreSQL"],
-    ["Email / notifications", "None today. Production target: Microsoft Graph (Outlook), Resend, or SMTP relay"],
+    ["Backend API (production)", ".NET 8 Web API (ASP.NET Core), hosted on Azure App Service or Container App"],
+    ["Authentication", "Microsoft Entra ID &mdash; MSAL.js (frontend) + JWT validation (backend)"],
+    ["Database", "Azure SQL or PostgreSQL 15+"],
+    ["Email / notifications", "Microsoft Graph API (Outlook) or SMTP relay, called from the backend"],
 ]
 
 # Wrap cells in Paragraphs so long text wraps; header row uses white text.
@@ -229,71 +235,52 @@ for r in range(1, len(table_data)):
 stack_table.setStyle(ts)
 story.append(stack_table)
 
-# ---- Hosting Options ----
-story.append(section("Hosting Options"))
+# ---- Target Architecture ----
+story.append(section("Target Architecture (per IT review)"))
 story.append(
     body(
-        "<b>Option 1 &mdash; Demo deployment (current code, no changes).</b> "
-        "Run as a Node.js app: <font face='Courier'>npm install &amp;&amp; npm run build &amp;&amp; npm run start</font> "
-        "listens on a configurable port. Front it with IIS, Nginx, or Azure App Service for TLS termination. "
-        "Suitable for stakeholder walkthroughs and feedback sessions only &mdash; each user has independent "
-        "browser-local data; nothing is shared between users."
+        "<font face='Courier'>[Vomela network] &rarr; [Static frontend] &rarr; [Backend API] &rarr; [Database]</font>"
     )
 )
-story.append(
-    body(
-        "<b>Option 2 &mdash; Production deployment (Next.js, full stack).</b> "
-        "Same hosting shape as Option 1, plus: add Next.js API routes, connect to Azure SQL or PostgreSQL, "
-        "wire Microsoft Entra ID for SSO, add email notifications via Microsoft Graph or SMTP relay, and add "
-        "audit logging. Estimated 1&ndash;3 weeks of development depending on scope. Best fit if the rest of HR's "
-        "internal tooling is moving toward Microsoft / Azure-native services."
-    )
-)
-story.append(
-    body(
-        "<b>Option 3 &mdash; Convert stack to match HR Leave Portal.</b> "
-        "If IT prefers a single supported pattern across HR tools, the application can be ported to "
-        "React 18 + Vite + Supabase (matching the HR Leave Portal architecture). Estimated 2&ndash;3 days "
-        "for the port. Provides hosting symmetry; trades some Next.js features for stack simplicity."
-    )
-)
+story.append(bullet("<b>Static frontend:</b> React + TypeScript compiled to HTML/CSS/JS, served from Azure Static Web Apps, IIS as static files, or an internal CDN. No Node.js runtime on the UI tier."))
+story.append(bullet("<b>Backend API:</b> .NET 8 Web API hosted on Azure App Service. Owns persistence, authentication, business logic, and email."))
+story.append(bullet("<b>Database:</b> Azure SQL or PostgreSQL behind the API; no direct access from the browser."))
+story.append(bullet("<b>Auth:</b> Microsoft Entra ID. MSAL.js acquires tokens in the browser; the API validates them on every request. No secrets ever shipped to the frontend."))
 
 # ---- IT Requirements Checklist ----
 story.append(section("IT Requirements Checklist"))
 
-story.append(sub_label("For the demo (Option 1):"))
-story.append(bullet("<b>Compute:</b> Node.js 18+ runtime. Azure App Service \"Node 20 LTS\", Azure Container Apps, or IIS + iisnode."))
-story.append(bullet("<b>Build:</b> <font face='Courier'>npm install &amp;&amp; npm run build</font> (run during deployment, not at runtime)."))
-story.append(bullet("<b>TLS:</b> HTTPS termination on the chosen host with a valid internal certificate."))
-story.append(bullet("<b>Outbound network:</b> None required today &mdash; the app makes no backend calls."))
-story.append(bullet("<b>Source code:</b> Currently in a private workspace; can be exported to GitHub or Azure DevOps for CI/CD."))
+story.append(sub_label("Frontend (static host):"))
+story.append(bullet("<b>Compute:</b> none at runtime &mdash; static file host only. Recommended: Azure Static Web Apps. Alternative: IIS serving the compiled <font face='Courier'>/out</font> directory."))
+story.append(bullet("<b>Build:</b> <font face='Courier'>npm install &amp;&amp; npm run build</font> during deployment. Node.js 18+ required on the build machine only, not in production."))
+story.append(bullet("<b>TLS &amp; routing:</b> HTTPS termination on the chosen host; SPA-style fallback (rewrite unknown routes to <font face='Courier'>index.html</font>) is <i>not</i> required &mdash; static export emits per-route HTML."))
 
-story.append(sub_label("Additional for production (Option 2):"))
-story.append(bullet("<b>Database:</b> Azure SQL or PostgreSQL 15+, accessible from the app host. Single small instance is sufficient for HR-scale usage."))
-story.append(bullet("<b>Identity:</b> Vomela's Entra ID tenant; an app registration with redirect URIs for the chosen hostname; group claims for role mapping (Manager / HRBP / Approver / Admin)."))
-story.append(bullet("<b>Email:</b> API credentials for Microsoft Graph (preferred &mdash; uses existing M365), or an SMTP relay reachable from the app host."))
-story.append(bullet("<b>Secrets:</b> DB connection string, Entra client secret, email API key &mdash; stored in Azure Key Vault or App Configuration, surfaced as environment variables (not committed to source)."))
-story.append(bullet("<b>Logging / monitoring:</b> Application Insights or equivalent for audit trail and approval timeline retention."))
+story.append(sub_label("Backend API (production):"))
+story.append(bullet("<b>Compute:</b> Azure App Service (Linux, .NET 8) or Azure Container App. Outbound to DB and Microsoft Graph."))
+story.append(bullet("<b>Database:</b> Azure SQL or PostgreSQL 15+. Single small instance is sufficient for HR-scale usage; firewall rules limit access to the API tier."))
+story.append(bullet("<b>Identity:</b> Vomela's Entra ID tenant. App registrations for both the SPA and the API; group claims for role mapping (Manager / HRBP / Approver / Admin)."))
+story.append(bullet("<b>Email:</b> Microsoft Graph (preferred &mdash; uses existing M365) or an SMTP relay reachable from the API host."))
+story.append(bullet("<b>Secrets:</b> DB connection string, Entra client secret, email credentials in Azure Key Vault, surfaced as environment variables to the API only."))
+story.append(bullet("<b>Logging / monitoring:</b> Application Insights for the API; audit trail and approval-history retention in the database."))
 
 # ---- Path to production ----
-story.append(section("Path to production (prototype &rarr; real tool)"))
-story.append(
-    body(
-        "The prototype today is a clickable demonstration of the user experience and approval routing. "
-        "Before it can host real headcount requests, the following must be added:"
-    )
-)
-story.append(bullet("Persistent database + API layer so requests survive across browsers and users"))
-story.append(bullet("Authentication and role-based access so each approver acts as themselves"))
-story.append(bullet("Email notifications so approvers know when a request reaches them"))
-story.append(bullet("Audit logging for compliance and approval-history retention"))
-story.append(bullet("HRIS / Workday integration for org-chart-driven routing and budget validation"))
-story.append(bullet("Reporting / export for HR and Finance dashboards"))
-story.append(
-    body(
-        "Items 1&ndash;3 are the minimum for a usable internal pilot. Items 4&ndash;6 follow once the pilot is validated."
-    )
-)
+story.append(section("Path to production (refactor &rarr; pilot &rarr; live)"))
+
+story.append(sub_label("Already built (frontend prototype):"))
+story.append(bullet("Full React UI &mdash; dashboard, submission form, approval timeline, decision tree, days-in-stage indicators, drill-down filters"))
+story.append(bullet("Type-based approval routing logic (Direct Labor, SG&amp;A, Growth/Net New) in <font face='Courier'>lib/types.ts</font>"))
+story.append(bullet("Decision-tree evaluation with outcome banners and override-justification gating"))
+
+story.append(sub_label("Frontend refactor to align with target architecture (~2 hours):"))
+story.append(bullet("Convert dynamic route <font face='Courier'>/requests/[id]</font> to query parameter <font face='Courier'>/requests/detail?id=...</font> &mdash; required for static export"))
+story.append(bullet("Configure <font face='Courier'>output: 'export'</font> in <font face='Courier'>next.config.js</font>; verify <font face='Courier'>npm run build</font> produces clean <font face='Courier'>/out</font> directory"))
+story.append(bullet("Replace localStorage Zustand persist with fetch-client adapter that talks to the backend API (paired with API build-out)"))
+
+story.append(sub_label("Backend build-out (~1 week of .NET work):"))
+story.append(bullet("CRUD endpoints matching the TypeScript data model in <font face='Courier'>lib/types.ts</font> (requests, approvals, decision-tree answers, out-of-process)"))
+story.append(bullet("Entra ID JWT validation middleware; role-based authorization filters per endpoint"))
+story.append(bullet("Microsoft Graph integration for email notifications when a request advances stage"))
+story.append(bullet("Audit log table + endpoints for compliance reporting"))
 
 # ---- Footer ----
 story.append(

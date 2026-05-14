@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import {
   STAGE_LABELS,
@@ -37,13 +37,24 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-export default function RequestDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+// Static-export-friendly request detail page.
+// The request ID is passed via query parameter (e.g. /requests/detail?id=HC-1043),
+// not via dynamic route segment. Dynamic segments can't be enumerated at build
+// time for client-created records, so query params are the right shape here.
+export default function RequestDetailPage() {
+  return (
+    <Suspense fallback={null}>
+      <RequestDetailInner />
+    </Suspense>
+  );
+}
+
+function RequestDetailInner() {
   const router = useRouter();
-  const request = useStore((s) => s.requests.find((r) => r.id === params.id));
+  const searchParams = useSearchParams();
+  const id = searchParams.get("id") ?? "";
+
+  const request = useStore((s) => s.requests.find((r) => r.id === id));
   const approve = useStore((s) => s.approve);
   const reject = useStore((s) => s.reject);
   const [note, setNote] = useState("");
@@ -57,7 +68,9 @@ export default function RequestDetailPage({
         >
           <ArrowLeft className="h-4 w-4" /> Back
         </Link>
-        <div className="text-muted-foreground">Request not found.</div>
+        <div className="text-muted-foreground">
+          {id ? `Request "${id}" not found.` : "No request selected."}
+        </div>
       </div>
     );
   }

@@ -232,7 +232,7 @@ function RequestRow({ request: r }: { request: HeadcountRequest }) {
   return (
     <li>
       <Link
-        href={`/requests/${r.id}`}
+        href={`/requests/detail?id=${r.id}`}
         className="flex items-center justify-between px-6 py-4 transition-colors hover:bg-accent/40"
       >
         <div className="min-w-0">

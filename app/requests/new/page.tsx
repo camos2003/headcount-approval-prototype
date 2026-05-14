@@ -157,7 +157,7 @@ export default function NewRequestPage() {
         ? overrideJustification
         : undefined,
     });
-    router.push(`/requests/${id}`);
+    router.push(`/requests/detail?id=${id}`);
   }
 
   // ── Step 1: pick request type ──

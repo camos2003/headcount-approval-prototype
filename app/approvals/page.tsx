@@ -93,7 +93,7 @@ export default function ApprovalsPage() {
       ) : (
         <div className="space-y-3">
           {pending.map((r) => (
-            <Link key={r.id} href={`/requests/${r.id}`}>
+            <Link key={r.id} href={`/requests/detail?id=${r.id}`}>
               <Card className="transition-shadow hover:shadow-md">
                 <CardContent className="flex items-center justify-between p-5">
                   <div className="min-w-0">
