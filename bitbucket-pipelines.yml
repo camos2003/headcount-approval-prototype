@@ -1,0 +1,61 @@
+image: node:22
+
+# Satisfies P2-09 (Dependency Health & CVE Scanning) from the Engineering Readiness Assessment.
+# Runs on every pull request and every push to main.
+#
+# Steps:
+#   1. audit  — fail the build if any High or Critical CVEs are found in npm dependencies
+#   2. lint   — catch code quality issues before merge
+#   3. build  — verify the static export compiles cleanly
+
+definitions:
+  caches:
+    npm: ~/.npm
+
+  steps:
+    - step: &audit
+        name: Security audit (CVE scan)
+        caches:
+          - npm
+        script:
+          - npm ci --prefer-offline
+          # Fails the build on High or Critical vulnerabilities.
+          # Medium CVEs are reported but do not block — track them as Jira tickets.
+          - npm audit --audit-level=high
+        after-script:
+          # Always print the full audit summary so it's visible in the pipeline log,
+          # even when the build passes.
+          - npm audit --audit-level=none || true
+
+    - step: &lint
+        name: Lint
+        caches:
+          - npm
+        script:
+          - npm ci --prefer-offline
+          - npm run lint
+
+    - step: &build
+        name: Build (static export)
+        caches:
+          - npm
+        script:
+          - npm ci --prefer-offline
+          - npm run build
+        artifacts:
+          - out/**
+
+pipelines:
+  # Run on every pull request — all three steps must pass before merge.
+  pull-requests:
+    "**":
+      - step: *audit
+      - step: *lint
+      - step: *build
+
+  # Run on every push to main — confirms the branch is always deployable.
+  branches:
+    main:
+      - step: *audit
+      - step: *lint
+      - step: *build

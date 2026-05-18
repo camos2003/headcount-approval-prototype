@@ -85,3 +85,46 @@ See [`headcount-approval-architecture.pdf`](./headcount-approval-architecture.pd
 - Tailwind CSS + shadcn/ui-style components
 - Zustand + `localStorage` for demo state
 - Lucide icons
+
+---
+
+## Ownership
+
+| Field | Value |
+|-------|-------|
+| **Owner** | Chuck Amos — People Analytics — chuck.amos@vomela.com |
+| **Backup maintainer** | Joe Mies — joe.mies@vomela.com |
+| **What this app does** | Routes manager headcount requests through Vomela's multi-level approval chain (Plant Manager → HR Partner → Senior Leader → Segment President → CRO / CEO, varying by request type: Direct Labor Backfill, SG&A Backfill, Growth / Net New). |
+| **Who depends on it** | Hiring managers, HR Partners, and all leadership in the approval chain. |
+| **Impact if unavailable** | Low (prototype / pre-production). In production: managers fall back to email-based approval. No revenue impact. |
+| **How to deploy** | See [Share it with your client](#share-it-with-your-client) above — one-click Vercel deploy or `npm run dev` locally. |
+| **How to roll back** | On Vercel: Deployments tab → select previous deployment → Promote to Production. |
+| **Known failure modes** | `localStorage` is unavailable in some private/incognito browsing modes — app will load but state will not persist between page refreshes. |
+| **Escalation** | If neither owner nor backup is available, contact the Vomela Engineering team. |
+| **Last reviewed** | 2026-05-17 |
+
+---
+
+## Data Inventory
+
+> Required for P1-08 (PII & Regulated Data Identification). All fields below are currently populated with **fake demo data only**. This inventory documents what will be present when the app handles real data in production.
+
+| Field | Location in code | Data class | Contains real PII? | Retention notes |
+|-------|-----------------|------------|--------------------|-----------------|
+| `manager` | `HeadcountRequest.manager` | Confidential | Yes — employee name | Retain per Vomela data retention policy; purge with request record |
+| `salaryMin` / `salaryMax` | `HeadcountRequest.salaryMin/Max` | Confidential | No — comp band, not individual salary | Retain per Vomela data retention policy |
+| `departure.departingEmployee` | `DepartureInfo.departingEmployee` | Confidential | Yes — employee name | Retain per Vomela data retention policy; purge with request record |
+| `departure.reason` | `DepartureInfo.reason` | Confidential | Indirect — departure reason tied to named employee | Retain per Vomela data retention policy |
+| `decisionTree.internalCandidateDetails` | `DecisionTreeAnswers.internalCandidateDetails` | Confidential | Yes — employee name + title | Retain per Vomela data retention policy; purge with request record |
+| `roleTitle` / `department` / `level` | `HeadcountRequest` | Internal | No — org structure data | Standard retention |
+| `justification` | `HeadcountRequest.justification` | Confidential | May reference employees by name | Retain per Vomela data retention policy |
+| `history[].approver` | `ApprovalAction.approver` | Internal | Yes — approver name (from Azure AD in production) | Audit log — retain per Vomela audit retention policy (typically longer than operational data) |
+| `history[].note` | `ApprovalAction.note` | Confidential | May reference employees by name | Audit log — retain per Vomela audit retention policy |
+| `outOfProcess[].subject` | `OutOfProcessRequest.subject` | Confidential | Yes — employee name or role title | Retain per Vomela data retention policy |
+
+**Data handling decisions:**
+- Salary data (`salaryMin`/`salaryMax`) is stored because the approval workflow requires leadership to see comp band before approving headcount. Access will be restricted to authenticated users in the approver chain only (see Engineering Brief).
+- Employee names in departure and internal-candidate fields are collected because routing logic requires knowing the departing/internal employee. The minimum-necessary principle is satisfied — no additional PII fields are collected.
+- Audit log entries (approval history) intentionally retain actor identity for compliance purposes and are subject to a longer retention window than operational data.
+
+*Review trigger: revisit this inventory if new fields are added to `lib/types.ts`, or if the app integrates with an HRIS (ADP, Workday, Paycom).*
