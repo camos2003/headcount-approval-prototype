@@ -31,11 +31,13 @@ definitions:
           - npm audit --audit-level=none || true
 
     - step: &lint
-        name: Lint
+        name: TypeScript type check
         caches:
           - npm
         script:
           - npm ci --prefer-offline
+          # next lint was removed in Next.js 16. tsc --noEmit is the equivalent
+          # static analysis gate — catches type errors before they reach the build.
           - npm run lint
 
     - step: &build
