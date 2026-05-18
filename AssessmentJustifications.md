@@ -67,6 +67,33 @@
 
 ---
 
+## J-005: P2-09 — Dependency Health & CVE Scanning (Next.js server-side CVEs)
+
+| Field | Value |
+|-------|-------|
+| Item | P2-09: Dependency Health & CVE Scanning |
+| Type | False Positive |
+| Date Recorded | 2026-05-17 |
+| Recorded By | Chuck Amos |
+| Approved By | Joe Mies — joe.mies@vomela.com |
+| Expires | Permanent (while app remains a static export with no server-side runtime) |
+| Review Trigger | If `output: "export"` is removed from `next.config.js` and a Next.js server is introduced |
+
+**Finding:** `npm audit` reports multiple Critical-severity CVEs in the `next` package (affected range: `0.9.9 - 16.3.0-canary.5`). These include: middleware auth bypass, cache poisoning via Server Components, DoS via Server Actions, SSRF via WebSocket upgrades, content injection via Image Optimization API, and HTTP request smuggling. No stable Next.js release currently fixes all of these.
+
+**Justification:** This application compiles to a fully static HTML/CSS/JS bundle (`output: "export"` in `next.config.js`). There is no Next.js server running in production — the output is served as static files by a hosting provider (Vercel or Azure Static Web Apps). Every CVE in this advisory set targets Next.js server-side runtime features:
+- Middleware / auth bypass: no middleware runs in a static export
+- Server Actions: not available in static exports
+- Server Components DoS: no server to exhaust
+- Image Optimization API: explicitly disabled (`images: { unoptimized: true }`)
+- WebSocket / SSRF: no server-side request handling
+
+`next` has been moved to `devDependencies` to reflect that it is a build tool, not a runtime dependency. The CI pipeline audits with `--omit=dev` to scope scanning to production-serving packages only, which report 0 vulnerabilities.
+
+**Mitigation:** The production artifact (`out/` folder) contains no Node.js code and runs no server processes. The hosting provider's infrastructure (Vercel/Azure) is not affected by Next.js server CVEs. When Engineering adds a backend (see `ENGINEERING-BRIEF-AUTH-AUDIT.md`), this justification must be retired and the full dependency tree re-audited.
+
+---
+
 ## J-004: P1-18 — Resource Limits & Cost Governance
 
 | Field | Value |
