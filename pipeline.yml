@@ -33,3 +33,6 @@ steps:
 
   - script: npm run build
     displayName: Build (Next.js static export)
+
+  - script: docker build -t headcount-approval-process:$(Build.BuildId) -t headcount-approval-process:latest .
+    displayName: Docker build (multi-stage, nginx static)
