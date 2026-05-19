@@ -1,0 +1,17 @@
+{{- if and .Values.db.enabled (or .Values.db.initdb.schema .Values.db.initdb.seed) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-initdb" (include "headcount-approval-process.postgresName" .) }}
+  labels:
+    {{- include "headcount-approval-process.labels" . | nindent 4 }}
+data:
+{{- if .Values.db.initdb.schema }}
+  01_schema.sql: |
+{{ .Files.Get "files/01_schema.sql" | indent 4 }}
+{{- end }}
+{{- if .Values.db.initdb.seed }}
+  02_seed.sql: |
+{{ .Files.Get "files/02_seed.sql" | indent 4 }}
+{{- end }}
+{{- end }}

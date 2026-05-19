@@ -1,0 +1,35 @@
+# Defaults for the dev-only Postgres StatefulSet. Override per env via
+# values-development.yaml (focus of this chart) or a future values-production.yaml
+# (Tier 3 — gated by the Citizen Developer Governance Framework).
+
+db:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  name: headcount
+  user: headcount
+  # Dev-only default. Override in values-development.yaml; never in values-production.yaml.
+  password: "headcount-dev"
+  # Set to the name of an existing Secret containing POSTGRES_PASSWORD to skip
+  # the templated Secret (e.g. for a Key Vault CSI reference in prod).
+  existingSecret: ""
+  port: 5432
+  storage:
+    size: 1Gi
+    # Empty = use cluster default StorageClass. Works on AKS, kind, Docker Desktop.
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # When true, mount 01_schema.sql + 02_seed.sql into /docker-entrypoint-initdb.d
+  # so a fresh PVC bootstraps the schema and demo rows. Postgres only runs these
+  # on first init — re-mounts against an existing PVC are a no-op.
+  initdb:
+    schema: true
+    seed: true

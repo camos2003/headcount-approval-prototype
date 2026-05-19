@@ -1,0 +1,12 @@
+# Development environment — local Postgres StatefulSet inside the chart.
+# Renders cleanly on AKS dev clusters and on kind / Docker Desktop.
+
+db:
+  enabled: true
+  password: "headcount-dev"   # dev-only; safe to commit. NEVER copy into prod.
+  storage:
+    size: 1Gi
+    storageClassName: ""      # cluster default
+  initdb:
+    schema: true
+    seed: true

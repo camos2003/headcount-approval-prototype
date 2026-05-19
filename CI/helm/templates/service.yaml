@@ -1,0 +1,18 @@
+{{- if .Values.db.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "headcount-approval-process.postgresName" . }}
+  labels:
+    {{- include "headcount-approval-process.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgres
+      port: {{ .Values.db.port }}
+      targetPort: postgres
+      protocol: TCP
+  selector:
+    {{- include "headcount-approval-process.postgresSelectorLabels" . | nindent 4 }}
+{{- end }}

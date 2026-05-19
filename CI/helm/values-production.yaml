@@ -1,0 +1,18 @@
+# PRODUCTION — INTENTIONALLY EMPTY.
+#
+# HR / headcount data is Confidential/Restricted → production deployment is
+# 🔴 Tier 3 under the Citizen Developer Governance Framework
+# (https://pfljira.atlassian.net/wiki/spaces/AI1/pages/4130406405).
+#
+# Required before this file is populated:
+#   - Engineering review + Adoption Agreement (owner + backup + sunset)
+#   - Azure Database for PostgreSQL Flexible Server (NOT a StatefulSet)
+#   - Secrets in Azure Key Vault (CSI driver) — no hardcoded passwords
+#   - Audit log retention policy
+#   - Access review by data path
+#
+# Disabling the dev StatefulSet so a `helm template -f values-production.yaml`
+# rendered against this chart produces nothing — prod must use a different
+# chart (or this chart extended after Tier 3 review). Hard guard, not a style choice.
+db:
+  enabled: false

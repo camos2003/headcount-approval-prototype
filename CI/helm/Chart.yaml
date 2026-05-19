@@ -1,0 +1,6 @@
+apiVersion: v2
+name: headcount-approval-process
+description: Headcount Approval Portal — dev-env helm chart (Postgres StatefulSet for local persistence). Production chart lives separately and is gated by Tier 3 governance.
+type: application
+version: 0.1.0
+appVersion: "0.1.0-dev"

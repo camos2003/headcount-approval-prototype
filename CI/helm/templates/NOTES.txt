@@ -1,0 +1,25 @@
+{{- if .Values.db.enabled }}
+Headcount Approval — dev Postgres deployed.
+
+DB service (cluster-internal):
+  {{ include "headcount-approval-process.postgresName" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.db.port }}
+  database: {{ .Values.db.name }}
+  user:     {{ .Values.db.user }}
+  pw:       (from Secret/{{ include "headcount-approval-process.passwordSecretName" . }} key POSTGRES_PASSWORD)
+
+Quick checks:
+  kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ include "headcount-approval-process.postgresName" . }}
+  kubectl -n {{ .Release.Namespace }} exec -it {{ include "headcount-approval-process.postgresName" . }}-0 -- \
+    psql -U {{ .Values.db.user }} -d {{ .Values.db.name }} -c '\dt'
+
+Port-forward for local psql:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "headcount-approval-process.postgresName" . }} 5432:{{ .Values.db.port }}
+  # then: psql postgresql://{{ .Values.db.user }}:<pw>@localhost:5432/{{ .Values.db.name }}
+
+Future app connection string (when API routes land):
+  postgresql://{{ .Values.db.user }}:<pw>@{{ include "headcount-approval-process.postgresName" . }}.{{ .Release.Namespace }}:{{ .Values.db.port }}/{{ .Values.db.name }}
+{{- else }}
+db.enabled=false — no Postgres resources rendered.
+This is the expected state for values-production.yaml: prod must use Azure
+Database for PostgreSQL Flexible Server, gated by Tier 3 governance review.
+{{- end }}
