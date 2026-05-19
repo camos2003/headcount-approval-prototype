@@ -33,7 +33,3 @@ steps:
 
   - script: npm run build
     displayName: Build (Next.js static export)
-
-  - publish: out
-    artifact: static-export
-    displayName: Publish out/ as artifact
