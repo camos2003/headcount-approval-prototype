@@ -1,0 +1,39 @@
+# Azure DevOps pipeline — barebones first pass.
+# Mirrors bitbucket-pipelines.yml (audit -> lint -> build) on a Microsoft-hosted
+# Ubuntu agent (free tier). NOT on the self-hosted "Default" pool.
+# Iterate from here: add Dockerfile + image build, then helm push, then stages.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: NodeTool@0
+    displayName: Install Node 22
+    inputs:
+      versionSpec: '22.x'
+
+  - script: npm ci --prefer-offline
+    displayName: Install dependencies (npm ci)
+
+  - script: npm audit --omit=dev --audit-level=high
+    displayName: Security audit (CVE scan, prod deps only)
+
+  - script: npm run lint
+    displayName: TypeScript type check (tsc --noEmit)
+
+  - script: npm run build
+    displayName: Build (Next.js static export)
+
+  - publish: out
+    artifact: static-export
+    displayName: Publish out/ as artifact
