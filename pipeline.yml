@@ -1,7 +1,8 @@
-# Azure DevOps pipeline — barebones first pass.
-# Mirrors bitbucket-pipelines.yml (audit -> lint -> build) on a Microsoft-hosted
-# Ubuntu agent (free tier). NOT on the self-hosted "Default" pool.
-# Iterate from here: add Dockerfile + image build, then helm push, then stages.
+# Azure DevOps pipeline — headcount-approval-process.
+# Microsoft-hosted ubuntu-latest agent (NOT the self-hosted "Default" pool).
+# Stages, in one job: npm audit/lint/build → docker build+push to
+# pflsuperman.azurecr.io via shared container-image-build template → helm
+# upgrade --install to AKS dev / dev-hr (gated on main).
 
 trigger:
   branches:
@@ -12,6 +13,16 @@ pr:
   branches:
     include:
       - main
+
+# Pulls the shared build/push template from the citizen-dev / engineering
+# templates repo. `endpoint:` is the AzDO Bitbucket service connection name —
+resources:
+  repositories:
+    - repository: templates
+      type: bitbucket
+      name: pfllink/azurepipelinestemplates
+      ref: refs/heads/master
+      endpoint: "pflautomation-bitbucket"
 
 pool:
   vmImage: ubuntu-latest
@@ -31,7 +42,19 @@ variables:
   - name: kubeNamespace
     value: dev-hr
 
+  # Container image — pushed to pflsuperman.azurecr.io (citizen-dev shared registry).
+  # Registry creds live in the same azvault-ctzndev library as secrets:
+  #   pflsuperman-registry-user
+  #   pflsuperman-registry-password
+  - name: imageRepository
+    value: citizen-dev/headcount-approval
+
 steps:
+  # Full git history so the container-image-build template can resolve fullSemVer via gitversion.
+  - checkout: self
+    fetchDepth: 0
+    clean: true
+
   - task: NodeTool@0
     displayName: Install Node 22
     inputs:
@@ -49,8 +72,23 @@ steps:
   - script: npm run build
     displayName: Build (Next.js static export)
 
-  - script: docker build -t headcount-approval-process:$(Build.BuildId) -t headcount-approval-process:latest .
-    displayName: Docker build (multi-stage, nginx static)
+  # GitVersion CLI — required by the container-image-build template's
+  # `gitversion /showvariable fullSemVer` call. ubuntu-latest doesn't ship it;
+  # this marketplace task (gittools/actions) installs it on the agent.
+  - task: gitversion/setup@3
+    displayName: Install GitVersion CLI
+    inputs:
+      versionSpec: '6.x'
+
+  # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
+  # comes from the template: <fullSemVer>-<short-sha>. Template defaults the
+  # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
+  # and build_context to $(Build.SourcesDirectory) — leave those defaults.
+  - template: container-image-build.yaml@templates
+    parameters:
+      repository: $(imageRepository)
+      container_registry_username: $(pflsuperman-registry-user)
+      container_registry_password: $(pflsuperman-registry-password)
 
   # Helm deploy — materializes the kubeconfig secret to a tempfile, then runs
   # the same `helm upgrade --install` you've validated locally. Microsoft-hosted
