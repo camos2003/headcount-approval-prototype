@@ -73,12 +73,21 @@ steps:
     displayName: Build (Next.js static export)
 
   # GitVersion CLI — required by the container-image-build template's
-  # `gitversion /showvariable fullSemVer` call. ubuntu-latest doesn't ship it;
-  # this marketplace task (gittools/actions) installs it on the agent.
-  - task: gitversion/setup@3
-    displayName: Install GitVersion CLI
-    inputs:
-      versionSpec: '6.x'
+  # `gitversion /showvariable fullSemVer` call. Installed via `dotnet tool`
+  # (dotnet SDK is preinstalled on ubuntu-latest) so the pipeline has zero
+  # marketplace-extension dependency. GitVersion.Tool 6.x installs as
+  # `dotnet-gitversion`; symlink to `gitversion` so the template's call name
+  # resolves. `##vso[task.prependpath]` makes the tool dir available to
+  # subsequent steps.
+  - script: |
+      set -euo pipefail
+      dotnet tool install --global GitVersion.Tool --version 6.*
+      echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+      if [ ! -e "$HOME/.dotnet/tools/gitversion" ] && [ -e "$HOME/.dotnet/tools/dotnet-gitversion" ]; then
+        ln -s "$HOME/.dotnet/tools/dotnet-gitversion" "$HOME/.dotnet/tools/gitversion"
+      fi
+      "$HOME/.dotnet/tools/gitversion" /version
+    displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
 
   # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
   # comes from the template: <fullSemVer>-<short-sha>. Template defaults the
