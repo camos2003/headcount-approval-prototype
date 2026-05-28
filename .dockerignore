@@ -1,0 +1,30 @@
+# Build outputs and local caches — built fresh inside the builder stage.
+node_modules
+out
+.next
+
+# VCS / editor / OS noise
+.git
+.gitignore
+.gitattributes
+.DS_Store
+.vscode
+.idea
+*.log
+
+# Environment / secrets — never bake into an image.
+.env
+.env.*
+
+# Docs / one-off artifacts not needed at build time.
+*.pdf
+_build_brief_pdf.py
+run-app.bat
+ENGINEERING-BRIEF-AUTH-AUDIT.md
+AssessmentJustifications.md
+
+# Helm chart — deployed separately, not packed in the image.
+CI/
+
+# Claude / planning scratch
+.claude

@@ -1,0 +1,119 @@
+# Azure DevOps pipeline — headcount-approval-process.
+# Microsoft-hosted ubuntu-latest agent (NOT the self-hosted "Default" pool).
+# Stages, in one job: npm audit/lint/build → docker build+push to
+# pflsuperman.azurecr.io via shared container-image-build template → helm
+# upgrade --install to AKS dev / dev-hr (gated on main).
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+# Pulls the shared build/push template from the citizen-dev / engineering
+# templates repo. `endpoint:` is the AzDO Bitbucket service connection name —
+resources:
+  repositories:
+    - repository: templates
+      type: bitbucket
+      name: pfllink/azurepipelinestemplates
+      ref: refs/heads/master
+      endpoint: "pflautomation-bitbucket"
+
+pool:
+  vmImage: ubuntu-latest
+
+# Variables — scaffold. Adjust names to match what's in your AzDO library.
+# The variable group must be linked to Azure Key Vault and contain at least
+# AKS_KUBECONFIG (the full ~/.kube/config payload for the target cluster).
+variables:
+  - group: azvault-ctzndev   # <-- vault library name
+
+  - name: helmReleaseName
+    value: headcount-approval-process
+  - name: helmChartPath
+    value: CI/helm
+  - name: helmValuesFile
+    value: CI/helm/values-development.yaml
+  - name: kubeNamespace
+    value: dev-hr
+
+  # Container image — pushed to pflsuperman.azurecr.io (citizen-dev shared registry).
+  # Registry creds live in the same azvault-ctzndev library as secrets:
+  #   pflsuperman-registry-user
+  #   pflsuperman-registry-password
+  - name: imageRepository
+    value: citizen-dev/headcount-approval
+
+steps:
+  # Full git history so the container-image-build template can resolve fullSemVer via gitversion.
+  - checkout: self
+    fetchDepth: 0
+    clean: true
+
+  - task: NodeTool@0
+    displayName: Install Node 22
+    inputs:
+      versionSpec: '22.x'
+
+  - script: npm ci --prefer-offline
+    displayName: Install dependencies (npm ci)
+
+  - script: npm audit --omit=dev --audit-level=high
+    displayName: Security audit (CVE scan, prod deps only)
+
+  - script: npm run lint
+    displayName: TypeScript type check (tsc --noEmit)
+
+  - script: npm run build
+    displayName: Build (Next.js static export)
+
+  # GitVersion CLI — required by the container-image-build template's
+  # `gitversion /showvariable fullSemVer` call. Installed via `dotnet tool`
+  # (dotnet SDK is preinstalled on ubuntu-latest) so the pipeline has zero
+  # marketplace-extension dependency. GitVersion.Tool 6.x installs as
+  # `dotnet-gitversion`; symlink to `gitversion` so the template's call name
+  # resolves. `##vso[task.prependpath]` makes the tool dir available to
+  # subsequent steps.
+  - script: |
+      set -euo pipefail
+      dotnet tool install --global GitVersion.Tool --version 6.*
+      echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+      if [ ! -e "$HOME/.dotnet/tools/gitversion" ] && [ -e "$HOME/.dotnet/tools/dotnet-gitversion" ]; then
+        ln -s "$HOME/.dotnet/tools/dotnet-gitversion" "$HOME/.dotnet/tools/gitversion"
+      fi
+      "$HOME/.dotnet/tools/gitversion" /version
+    displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
+
+  # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
+  # comes from the template: <fullSemVer>-<short-sha>. Template defaults the
+  # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
+  # and build_context to $(Build.SourcesDirectory) — leave those defaults.
+  - template: container-image-build.yaml@templates
+    parameters:
+      repository: $(imageRepository)
+      container_registry_username: $(pflsuperman-registry-user)
+      container_registry_password: $(pflsuperman-registry-password)
+
+  # Helm deploy — materializes the kubeconfig secret to a tempfile, then runs
+  # the same `helm upgrade --install` you've validated locally. Microsoft-hosted
+  # ubuntu-latest agents ship with helm + kubectl preinstalled. Gated on `main`
+  # so PR builds don't redeploy. Drop the condition to test deploy from a branch.
+  - script: |
+      set -euo pipefail
+      KCFG="$(Agent.TempDirectory)/kubeconfig"
+      printf '%s' "$AKS_KUBECONFIG" > "$KCFG"
+      chmod 600 "$KCFG"
+      export KUBECONFIG="$KCFG"
+      kubectl cluster-info | head -2
+      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --create-namespace --wait --timeout 5m
+    displayName: Helm upgrade --install (AKS, development)
+    env:
+      # Secret variables from the library aren't auto-exposed to script steps;
+      # passthrough explicitly. Rename to whatever the linked Key Vault uses.
+      AKS_KUBECONFIG: $(kubeconfig-dev-hr)
+    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
