@@ -15,7 +15,7 @@ pr:
       - main
 
 # Pulls the shared build/push template from the citizen-dev / engineering
-# templates repo. `endpoint:` is the AzDO Bitbucket service connection name —
+# templates repo. `endpoint:` is the AzDO Bitbucket service connection name.
 resources:
   repositories:
     - repository: templates
@@ -50,15 +50,15 @@ variables:
     value: citizen-dev/headcount-approval
 
 steps:
-  # Full git history so the container-image-build template can resolve fullSemVer via gitversion.
+  # Full git history so the container-image-build template can resolve SemVer via gitversion.
   - checkout: self
     fetchDepth: 0
     clean: true
 
-  - task: NodeTool@0
+  - task: UseNode@1
     displayName: Install Node 22
     inputs:
-      versionSpec: '22.x'
+      version: '22.x'
 
   - script: npm ci --prefer-offline
     displayName: Install dependencies (npm ci)
@@ -73,7 +73,7 @@ steps:
     displayName: Build (Next.js static export)
 
   # GitVersion CLI — required by the container-image-build template's
-  # `gitversion /showvariable fullSemVer` call. Installed via `dotnet tool`
+  # `gitversion /showvariable SemVer` call. Installed via `dotnet tool`
   # (dotnet SDK is preinstalled on ubuntu-latest) so the pipeline has zero
   # marketplace-extension dependency. GitVersion.Tool 6.x installs as
   # `dotnet-gitversion`; symlink to `gitversion` so the template's call name
@@ -90,7 +90,7 @@ steps:
     displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
 
   # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
-  # comes from the template: <fullSemVer>-<short-sha>. Template defaults the
+  # comes from the template: <SemVer>-<short-sha>. Template defaults the
   # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
   # and build_context to $(Build.SourcesDirectory) — leave those defaults.
   - template: container-image-build.yaml@templates
@@ -104,7 +104,7 @@ steps:
   # ubuntu-latest agents ship with helm + kubectl preinstalled.
   #
   # Image tag is derived the SAME way the container-image-build template tags it
-  # (gitversion MajorMinorPatch + short sha) so the chart runs exactly what was
+  # (gitversion SemVer + short sha) so the chart runs exactly what was
   # just built and pushed. gitversion is already on PATH from the install step.
   #
   # NOTE: gate temporarily widened to include feature/dev-db for the first-URL
