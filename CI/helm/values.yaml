@@ -2,6 +2,28 @@
 # values-development.yaml (focus of this chart) or a future values-production.yaml
 # (Tier 3 — gated by the Citizen Developer Governance Framework).
 
+# Web app — nginx serving the static Next.js export. Image is built + pushed by
+# the AzDO pipeline; the helm step supplies the exact tag via --set app.image.
+app:
+  enabled: true
+  image: ""                      # full ref incl. tag — REQUIRED at deploy (set by pipeline)
+  replicas: 1
+  # Cluster-wide ACR pull cred, auto-mirrored into every namespace by 02-reflector.
+  imagePullSecret: pflsuperman
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  ingress:
+    enabled: true
+    # AGIC / Application Gateway. Wildcard cert *.aksdev.pflnet.net lives on the
+    # App Gateway and is referenced by name, not a k8s TLS secret.
+    host: headcount-approval.aksdev.pflnet.net
+    sslCertificate: star-aksdev-pflnet-net-cert
+
 db:
   enabled: true
   image:
