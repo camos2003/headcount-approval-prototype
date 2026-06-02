@@ -111,7 +111,7 @@ steps:
   # lap. Revert to main-only once the URL is confirmed.
   - script: |
       set -euo pipefail
-      IMAGE_TAG="$(gitversion /showvariable MajorMinorPatch)-$(git rev-parse --short HEAD)"
+      IMAGE_TAG="$(gitversion /showvariable SemVer)-$(git rev-parse --short HEAD)"
       KCFG="$(Agent.TempDirectory)/kubeconfig"
       printf '%s' "$AKS_KUBECONFIG" > "$KCFG"
       chmod 600 "$KCFG"
