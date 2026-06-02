@@ -49,12 +49,13 @@ export const STAGE_LABELS: Record<ApprovalStage, string> = {
 
 export const STAGE_ORDER_BY_TYPE: Record<RequestType, ApprovalStage[]> = {
   direct_labor_backfill: ["plant_manager", "hr_partner"],
-  sga_backfill: [
-    "senior_leader",
-    "hr_partner",
-    "segment_president",
-    "talent_acquisition",
-  ],
+  // Talent Acquisition was previously the final approver on SG&A backfills.
+  // As of June 2026 they are informed (not approving) — see TA_PARTNERS +
+  // Notification fan-out in lib/store.ts (triggered on Segment President
+  // approval). The talent_acquisition ApprovalStage enum value is retained
+  // for backward-compatibility with any legacy localStorage data that may
+  // still carry status === "pending_talent_acquisition".
+  sga_backfill: ["senior_leader", "hr_partner", "segment_president"],
   growth_net_new: ["functional_leader", "hr_partner", "cro", "ceo"],
 };
 
@@ -260,6 +261,54 @@ export type ApprovalAction = {
   decision: "approved" | "rejected";
   note?: string;
   timestamp: string;
+};
+
+// ---------------------------------------------------------------------------
+// Talent Acquisition — notification recipients (TA is informed, not approving,
+// on SG&A backfill final approval as of June 2026).
+// ---------------------------------------------------------------------------
+
+export type TalentAcquisitionPartner = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export const TA_PARTNERS: readonly TalentAcquisitionPartner[] = [
+  {
+    id: "rachel.brown",
+    name: "Rachel Brown",
+    email: "Rachel.Brown@vomela.com",
+  },
+  {
+    id: "suzie.lalich",
+    name: "Suzie Lalich",
+    email: "Suzie.Lalich@vomela.com",
+  },
+] as const;
+
+// ---------------------------------------------------------------------------
+// Notifications — in-tool delivery layer (no email / no auth on this
+// prototype). One Notification is fanned out per TA partner whenever an
+// SG&A backfill receives final (Segment President) approval. Persisted in
+// localStorage alongside the request store; cleared by the "Reset demo
+// data" button.
+// ---------------------------------------------------------------------------
+
+export type NotificationKind = "sga_final_approval";
+
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  requestId: string;
+  recipientId: string; // matches TalentAcquisitionPartner.id
+  recipientName: string;
+  recipientEmail: string;
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+  dismissed: boolean;
 };
 
 export type EmploymentType = "full_time" | "part_time" | "contract";

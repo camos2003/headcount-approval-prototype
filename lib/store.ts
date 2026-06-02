@@ -6,13 +6,21 @@ import {
   HeadcountRequest,
   ApprovalStage,
   OutOfProcessRequest,
+  Notification,
+  TA_PARTNERS,
   initialStatus,
   nextStatus,
   stageForStatus,
 } from "./types";
-import { SEED_REQUESTS, SEED_OUT_OF_PROCESS } from "./seed";
+import {
+  SEED_REQUESTS,
+  SEED_OUT_OF_PROCESS,
+  SEED_NOTIFICATIONS,
+} from "./seed";
 
-// Placeholder approver names by stage
+// Placeholder approver names by stage. talent_acquisition is retained for
+// orphan-safety (any legacy localStorage data still at pending_talent_acquisition
+// will render with this label) — TA is no longer in any active routing chain.
 const APPROVER_BY_STAGE: Record<ApprovalStage, string> = {
   plant_manager: "Pat Halverson (Plant Manager)",
   hr_partner: "Jordan Reyes (HR Partner)",
@@ -37,6 +45,7 @@ type NewOutOfProcessInput = Omit<
 type Store = {
   requests: HeadcountRequest[];
   outOfProcess: OutOfProcessRequest[];
+  notifications: Notification[];
   createRequest: (input: NewRequestInput) => string;
   approve: (id: string, note?: string) => void;
   reject: (id: string, note?: string) => void;
@@ -46,6 +55,8 @@ type Store = {
     decision: "approved" | "rejected",
     note?: string,
   ) => void;
+  markNotificationRead: (id: string) => void;
+  dismissNotification: (id: string) => void;
   reset: () => void;
 };
 
@@ -54,6 +65,7 @@ export const useStore = create<Store>()(
     (set, get) => ({
       requests: SEED_REQUESTS,
       outOfProcess: SEED_OUT_OF_PROCESS,
+      notifications: SEED_NOTIFICATIONS,
 
       createRequest: (input) => {
         const id = `HC-${1043 + Math.floor(Math.random() * 200)}`;
@@ -69,14 +81,17 @@ export const useStore = create<Store>()(
       },
 
       approve: (id, note) => {
-        set({
-          requests: get().requests.map((r) => {
+        set((state) => {
+          let fanout: Notification[] = [];
+          const requests = state.requests.map((r) => {
             if (r.id !== id) return r;
             const stage = stageForStatus(r.status);
             if (!stage) return r;
-            return {
+            const next = nextStatus(r.requestType, stage);
+            const ts = new Date().toISOString();
+            const updated: HeadcountRequest = {
               ...r,
-              status: nextStatus(r.requestType, stage),
+              status: next,
               history: [
                 ...r.history,
                 {
@@ -84,11 +99,38 @@ export const useStore = create<Store>()(
                   approver: APPROVER_BY_STAGE[stage],
                   decision: "approved",
                   note,
-                  timestamp: new Date().toISOString(),
+                  timestamp: ts,
                 },
               ],
             };
-          }),
+            // Fan-out: SG&A backfill just received its final (Segment
+            // President) approval. Notify each TA partner once per request.
+            // TA is informed-not-approving as of June 2026.
+            if (
+              r.requestType === "sga_backfill" &&
+              stage === "segment_president" &&
+              next === "approved"
+            ) {
+              fanout = TA_PARTNERS.map((p): Notification => ({
+                id: `NTF-${p.id}-${id}`,
+                kind: "sga_final_approval",
+                requestId: id,
+                recipientId: p.id,
+                recipientName: p.name,
+                recipientEmail: p.email,
+                title: `SG&A backfill approved — ${r.roleTitle}`,
+                message: `${r.roleTitle} (${r.department}) submitted by ${r.manager} cleared final approval. Open the requisition when ready.`,
+                createdAt: ts,
+                read: false,
+                dismissed: false,
+              }));
+            }
+            return updated;
+          });
+          return {
+            requests,
+            notifications: [...fanout, ...state.notifications],
+          };
         });
       },
 
@@ -144,12 +186,32 @@ export const useStore = create<Store>()(
         });
       },
 
+      markNotificationRead: (id) => {
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.id === id ? { ...n, read: true } : n,
+          ),
+        }));
+      },
+
+      dismissNotification: (id) => {
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.id === id ? { ...n, dismissed: true } : n,
+          ),
+        }));
+      },
+
       reset: () =>
         set({
           requests: SEED_REQUESTS,
           outOfProcess: SEED_OUT_OF_PROCESS,
+          notifications: SEED_NOTIFICATIONS,
         }),
     }),
-    { name: "headcount-store-v2" },
+    // v3: TA removed from sga_backfill routing chain; notifications slice added.
+    // Bumping the persist key wipes stale v2 state (which may have requests
+    // parked at pending_talent_acquisition) on next page load.
+    { name: "headcount-store-v3" },
   ),
 );

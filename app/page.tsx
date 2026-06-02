@@ -43,13 +43,15 @@ const VALID_FILTERS: ReadonlyArray<StatusFilter> = [
 
 // Stage order used when grouping the "In review" drill-down.
 // Mirrors the typical flow across all request types.
+// Note: Talent Acquisition is intentionally omitted — TA is informed via
+// in-tool notification on SG&A final approval, not an approver. The enum
+// value still exists in lib/types.ts for orphan-safety with legacy data.
 const STAGE_GROUP_ORDER: ApprovalStage[] = [
   "plant_manager",
   "senior_leader",
   "functional_leader",
   "hr_partner",
   "segment_president",
-  "talent_acquisition",
   "cro",
   "ceo",
 ];
