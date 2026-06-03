@@ -311,6 +311,20 @@ export type Notification = {
   dismissed: boolean;
 };
 
+// ---------------------------------------------------------------------------
+// Bonus — optional addition to comp band. Tagged union so we can't end up in
+// the ambiguous "both percent and flat are set" state. value === 0 is treated
+// as "no bonus" at the form layer; on the request, presence of the field
+// implies a non-zero bonus (form is responsible for omitting at value === 0).
+// ---------------------------------------------------------------------------
+
+export type BonusMode = "percent" | "flat";
+
+export type Bonus = {
+  mode: BonusMode;
+  value: number; // % when mode==="percent" (e.g. 15 = 15%); USD when mode==="flat"
+};
+
 export type EmploymentType = "full_time" | "part_time" | "contract";
 export type Urgency = "low" | "medium" | "high";
 
@@ -325,6 +339,7 @@ export type HeadcountRequest = {
   level: string;
   salaryMin: number;
   salaryMax: number;
+  bonus?: Bonus;
   startDate: string;
   urgency: Urgency;
   status: RequestStatus;

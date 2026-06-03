@@ -15,6 +15,7 @@ import {
   DecisionTreeAnswers,
   evaluateDecisionTree,
   YesNo,
+  BonusMode,
 } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +54,10 @@ export default function NewRequestPage() {
     level: "L3",
     salaryMin: 60000,
     salaryMax: 80000,
+    // Bonus is optional. value === 0 means "no bonus" — submit omits the
+    // field entirely so the request has no `bonus` property at all.
+    bonusMode: "percent" as BonusMode,
+    bonusValue: 0,
     startDate: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
     urgency: "medium" as const,
     // departure
@@ -132,6 +137,10 @@ export default function NewRequestPage() {
       level: form.level,
       salaryMin: form.salaryMin,
       salaryMax: form.salaryMax,
+      bonus:
+        form.bonusValue > 0
+          ? { mode: form.bonusMode, value: form.bonusValue }
+          : undefined,
       startDate: form.startDate,
       urgency: form.urgency,
       departure: isBackfill
@@ -316,28 +325,69 @@ export default function NewRequestPage() {
               HR will validate against the job architecture and internal equity.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-5 md:grid-cols-3">
-            <Field label="Salary min (USD)">
-              <Input
-                type="number"
-                value={form.salaryMin}
-                onChange={(e) => update("salaryMin", Number(e.target.value))}
-              />
-            </Field>
-            <Field label="Salary max (USD)">
-              <Input
-                type="number"
-                value={form.salaryMax}
-                onChange={(e) => update("salaryMax", Number(e.target.value))}
-              />
-            </Field>
-            <Field label="Target start date">
-              <Input
-                type="date"
-                value={form.startDate}
-                onChange={(e) => update("startDate", e.target.value)}
-              />
-            </Field>
+          <CardContent className="space-y-5">
+            <div className="grid gap-5 md:grid-cols-2">
+              <Field label="Salary min (USD)">
+                <Input
+                  type="number"
+                  value={form.salaryMin}
+                  onChange={(e) => update("salaryMin", Number(e.target.value))}
+                />
+              </Field>
+              <Field label="Salary max (USD)">
+                <Input
+                  type="number"
+                  value={form.salaryMax}
+                  onChange={(e) => update("salaryMax", Number(e.target.value))}
+                />
+              </Field>
+            </div>
+            <div className="grid gap-5 md:grid-cols-2">
+              <Field label="Bonus (optional)">
+                <div className="flex gap-2">
+                  <div className="inline-flex shrink-0 rounded-md border bg-background p-0.5">
+                    {(["percent", "flat"] as BonusMode[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => update("bonusMode", m)}
+                        className={cn(
+                          "rounded-sm px-3 py-1 text-xs font-medium transition-colors",
+                          form.bonusMode === m
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                        aria-pressed={form.bonusMode === m}
+                        aria-label={
+                          m === "percent" ? "Percent bonus" : "Flat dollar bonus"
+                        }
+                      >
+                        {m === "percent" ? "%" : "$"}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    type="number"
+                    min={0}
+                    className="flex-1"
+                    value={form.bonusValue || ""}
+                    onChange={(e) =>
+                      update("bonusValue", Number(e.target.value) || 0)
+                    }
+                    placeholder={
+                      form.bonusMode === "percent" ? "e.g. 15" : "e.g. 10000"
+                    }
+                  />
+                </div>
+              </Field>
+              <Field label="Target start date">
+                <Input
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => update("startDate", e.target.value)}
+                />
+              </Field>
+            </div>
           </CardContent>
         </Card>
 

@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { DecisionTree, OutcomeBanner } from "@/components/decision-tree";
 import {
   formatCurrency,
+  formatBonus,
   formatDate,
   formatDateTime,
   daysBetween,
@@ -370,6 +371,9 @@ function RequestDetailInner() {
                   request.salaryMax,
                 )}`}
               />
+              {request.bonus && (
+                <Detail label="Bonus" value={formatBonus(request.bonus)} />
+              )}
               <Detail
                 label="Target start"
                 value={formatDate(request.startDate)}

@@ -43,6 +43,11 @@ export function formatCurrency(amount: number) {
   }).format(amount);
 }
 
+export function formatBonus(b: { mode: "percent" | "flat"; value: number }) {
+  if (b.mode === "percent") return `${b.value}%`;
+  return formatCurrency(b.value);
+}
+
 export function initials(name: string) {
   return name
     .split(" ")
