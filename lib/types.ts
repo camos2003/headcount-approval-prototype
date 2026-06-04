@@ -49,12 +49,13 @@ export const STAGE_LABELS: Record<ApprovalStage, string> = {
 
 export const STAGE_ORDER_BY_TYPE: Record<RequestType, ApprovalStage[]> = {
   direct_labor_backfill: ["plant_manager", "hr_partner"],
-  sga_backfill: [
-    "senior_leader",
-    "hr_partner",
-    "segment_president",
-    "talent_acquisition",
-  ],
+  // Talent Acquisition was previously the final approver on SG&A backfills.
+  // As of June 2026 they are informed (not approving) — see TA_PARTNERS +
+  // Notification fan-out in lib/store.ts (triggered on Segment President
+  // approval). The talent_acquisition ApprovalStage enum value is retained
+  // for backward-compatibility with any legacy localStorage data that may
+  // still carry status === "pending_talent_acquisition".
+  sga_backfill: ["senior_leader", "hr_partner", "segment_president"],
   growth_net_new: ["functional_leader", "hr_partner", "cro", "ceo"],
 };
 
@@ -262,6 +263,96 @@ export type ApprovalAction = {
   timestamp: string;
 };
 
+// ---------------------------------------------------------------------------
+// Talent Acquisition — notification recipients (TA is informed, not approving,
+// on SG&A backfill final approval as of June 2026).
+// ---------------------------------------------------------------------------
+
+export type TalentAcquisitionPartner = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export const TA_PARTNERS: readonly TalentAcquisitionPartner[] = [
+  {
+    id: "rachel.brown",
+    name: "Rachel Brown",
+    email: "Rachel.Brown@vomela.com",
+  },
+  {
+    id: "suzie.lalich",
+    name: "Suzie Lalich",
+    email: "Suzie.Lalich@vomela.com",
+  },
+] as const;
+
+// ---------------------------------------------------------------------------
+// IT — notified on FINAL approval of every request type (Direct Labor, SG&A,
+// Growth / Net New). Provisioning context: laptop / accounts / accesses.
+// Placeholder entry today (a shared IT distribution list); swap to named
+// individuals or a real ops alias by editing IT_PARTNERS.
+// ---------------------------------------------------------------------------
+
+export type ItPartner = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export const IT_PARTNERS: readonly ItPartner[] = [
+  {
+    id: "it.ops",
+    name: "IT Ops",
+    email: "it-ops@vomela.com",
+  },
+] as const;
+
+// ---------------------------------------------------------------------------
+// Notifications — in-tool delivery layer (no email / no auth on this
+// prototype). Two fan-out events:
+//
+//   • SG&A backfill final approval (Segment President)  → TA_PARTNERS
+//       kind: "sga_final_approval"   (sourcing context — open requisition)
+//   • ANY request type's final approval                 → IT_PARTNERS
+//       kind: "it_final_approval"    (provisioning — laptop / accounts)
+//
+// Persisted in localStorage alongside the request store; cleared by the
+// "Reset demo data" button.
+// ---------------------------------------------------------------------------
+
+export type NotificationKind = "sga_final_approval" | "it_final_approval";
+
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  requestId: string;
+  // For "sga_final_approval" → matches TA_PARTNERS.id.
+  // For "it_final_approval" → matches IT_PARTNERS.id.
+  recipientId: string;
+  recipientName: string;
+  recipientEmail: string;
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+  dismissed: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// Bonus — optional addition to comp band. Tagged union so we can't end up in
+// the ambiguous "both percent and flat are set" state. value === 0 is treated
+// as "no bonus" at the form layer; on the request, presence of the field
+// implies a non-zero bonus (form is responsible for omitting at value === 0).
+// ---------------------------------------------------------------------------
+
+export type BonusMode = "percent" | "flat";
+
+export type Bonus = {
+  mode: BonusMode;
+  value: number; // % when mode==="percent" (e.g. 15 = 15%); USD when mode==="flat"
+};
+
 export type EmploymentType = "full_time" | "part_time" | "contract";
 export type Urgency = "low" | "medium" | "high";
 
@@ -276,6 +367,7 @@ export type HeadcountRequest = {
   level: string;
   salaryMin: number;
   salaryMax: number;
+  bonus?: Bonus;
   startDate: string;
   urgency: Urgency;
   status: RequestStatus;

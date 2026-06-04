@@ -1,4 +1,4 @@
-import { HeadcountRequest, OutOfProcessRequest } from "./types";
+import { HeadcountRequest, Notification, OutOfProcessRequest } from "./types";
 
 export const SEED_REQUESTS: HeadcountRequest[] = [
   // ── Direct Labor backfill (Press Operator, relocation) — Slide 7 ──
@@ -39,6 +39,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     level: "L4",
     salaryMin: 95000,
     salaryMax: 115000,
+    bonus: { mode: "percent", value: 15 },
     startDate: "2026-06-01",
     urgency: "high",
     status: "pending_segment_president",
@@ -181,6 +182,67 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
       "Manager requested override for brand refresh timing. Did not clear senior leadership.",
   },
 
+  // ── SG&A backfill — fully approved (TA informed via notification) ──
+  // Demonstrates the post-June-2026 routing: Senior Leader → HR Partner →
+  // Segment President (final). Talent Acquisition receives a Notification
+  // instead of approving (see SEED_NOTIFICATIONS below).
+  {
+    id: "HC-1037",
+    requestType: "sga_backfill",
+    roleTitle: "Senior Account Manager",
+    department: "Sales",
+    manager: "Sasha Klein",
+    justification:
+      "Replacement for departing AM on the top-3 enterprise account. Pipeline coverage and customer-relationship continuity require backfill before the current quarter close.",
+    employmentType: "full_time",
+    level: "L4",
+    salaryMin: 92000,
+    salaryMax: 112000,
+    bonus: { mode: "flat", value: 10000 },
+    startDate: "2026-06-15",
+    urgency: "high",
+    status: "approved",
+    createdAt: "2026-04-02T10:30:00Z",
+    history: [
+      {
+        stage: "senior_leader",
+        approver: "Morgan Tate (Senior Leader)",
+        decision: "approved",
+        note: "Confirmed account ownership and customer-continuity risk. Backfill warranted.",
+        timestamp: "2026-04-04T13:45:00Z",
+      },
+      {
+        stage: "hr_partner",
+        approver: "Jordan Reyes (HR Partner)",
+        decision: "approved",
+        note: "Comp band aligned to sales career ladder. No internal equity concerns.",
+        timestamp: "2026-04-07T09:30:00Z",
+      },
+      {
+        stage: "segment_president",
+        approver: "Casey Whitfield (Segment President)",
+        decision: "approved",
+        note: "Approved. TA notified to open the requisition.",
+        timestamp: "2026-04-10T16:20:00Z",
+      },
+    ],
+    departure: {
+      departingEmployee: "Taylor M.",
+      reason: "career_change",
+    },
+    decisionTree: {
+      businessNeed: "yes",
+      strategicAlignment: "yes",
+      budgetAvailable: "yes",
+      workloadImpact: "yes",
+      internalCandidate: "no",
+      skillsRequired: "yes",
+      employeeImpact: "yes",
+      executiveApproval: "yes",
+    },
+    decisionOutcome: "consider_backfilling",
+  },
+
   // ── Direct Labor backfill — fully approved ──
   {
     id: "HC-1038",
@@ -258,6 +320,74 @@ export const SEED_OUT_OF_PROCESS: OutOfProcessRequest[] = [
       "Strong passive candidate surfaced through CEO network. Not in current staffing plan; would require labor-neutral offset.",
     status: "pending_hr_review",
     createdAt: "2026-04-26T11:00:00Z",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Seed notifications — mirror the fan-outs that would have fired on past
+// final approvals. Two recipient classes:
+//   • TA  fires only on SG&A backfill final approval  (HC-1037)
+//   • IT  fires on EVERY request type's final approval (HC-1037 + HC-1038)
+// ---------------------------------------------------------------------------
+export const SEED_NOTIFICATIONS: Notification[] = [
+  // ── HC-1037 (SG&A — Senior Account Manager) — TA + IT both fire ──
+  {
+    id: "NTF-rachel.brown-HC-1037",
+    kind: "sga_final_approval",
+    requestId: "HC-1037",
+    recipientId: "rachel.brown",
+    recipientName: "Rachel Brown",
+    recipientEmail: "Rachel.Brown@vomela.com",
+    title: "SG&A backfill approved — Senior Account Manager",
+    message:
+      "Senior Account Manager (Sales) submitted by Sasha Klein cleared final approval. Open the requisition when ready.",
+    createdAt: "2026-04-10T16:20:00Z",
+    read: false,
+    dismissed: false,
+  },
+  {
+    id: "NTF-suzie.lalich-HC-1037",
+    kind: "sga_final_approval",
+    requestId: "HC-1037",
+    recipientId: "suzie.lalich",
+    recipientName: "Suzie Lalich",
+    recipientEmail: "Suzie.Lalich@vomela.com",
+    title: "SG&A backfill approved — Senior Account Manager",
+    message:
+      "Senior Account Manager (Sales) submitted by Sasha Klein cleared final approval. Open the requisition when ready.",
+    createdAt: "2026-04-10T16:20:00Z",
+    read: false,
+    dismissed: false,
+  },
+  {
+    id: "NTF-it.ops-HC-1037",
+    kind: "it_final_approval",
+    requestId: "HC-1037",
+    recipientId: "it.ops",
+    recipientName: "IT Ops",
+    recipientEmail: "it-ops@vomela.com",
+    title: "Provision new hire — Senior Account Manager",
+    message:
+      "Senior Account Manager (Sales) approved. Submitted by Sasha Klein. Start date: 2026-06-15. Prep laptop / accounts / accesses.",
+    createdAt: "2026-04-10T16:20:00Z",
+    read: false,
+    dismissed: false,
+  },
+
+  // ── HC-1038 (Direct Labor — Bindery Operator, retirement) — IT only ──
+  {
+    id: "NTF-it.ops-HC-1038",
+    kind: "it_final_approval",
+    requestId: "HC-1038",
+    recipientId: "it.ops",
+    recipientName: "IT Ops",
+    recipientEmail: "it-ops@vomela.com",
+    title: "Provision new hire — Bindery Operator",
+    message:
+      "Bindery Operator (Production - Phoenix) approved. Submitted by Priya Raman. Start date: 2026-05-20. Prep laptop / accounts / accesses.",
+    createdAt: "2026-04-09T14:10:00Z",
+    read: false,
+    dismissed: false,
   },
 ];
 

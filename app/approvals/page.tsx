@@ -17,7 +17,10 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { ArrowRight, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Show all stages that can hold a request — ordered by typical flow
+// Show all stages that can hold a request — ordered by typical flow.
+// Talent Acquisition is intentionally omitted from the queue filters as of
+// June 2026: TA is informed via the Notifications surface on SG&A final
+// approval, not an approver.
 const ALL_STAGES: ApprovalStage[] = [
   "plant_manager",
   "senior_leader",
@@ -26,7 +29,6 @@ const ALL_STAGES: ApprovalStage[] = [
   "segment_president",
   "cro",
   "ceo",
-  "talent_acquisition",
 ];
 
 export default function ApprovalsPage() {
