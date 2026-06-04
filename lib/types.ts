@@ -288,20 +288,48 @@ export const TA_PARTNERS: readonly TalentAcquisitionPartner[] = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Notifications — in-tool delivery layer (no email / no auth on this
-// prototype). One Notification is fanned out per TA partner whenever an
-// SG&A backfill receives final (Segment President) approval. Persisted in
-// localStorage alongside the request store; cleared by the "Reset demo
-// data" button.
+// IT — notified on FINAL approval of every request type (Direct Labor, SG&A,
+// Growth / Net New). Provisioning context: laptop / accounts / accesses.
+// Placeholder entry today (a shared IT distribution list); swap to named
+// individuals or a real ops alias by editing IT_PARTNERS.
 // ---------------------------------------------------------------------------
 
-export type NotificationKind = "sga_final_approval";
+export type ItPartner = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export const IT_PARTNERS: readonly ItPartner[] = [
+  {
+    id: "it.ops",
+    name: "IT Ops",
+    email: "it-ops@vomela.com",
+  },
+] as const;
+
+// ---------------------------------------------------------------------------
+// Notifications — in-tool delivery layer (no email / no auth on this
+// prototype). Two fan-out events:
+//
+//   • SG&A backfill final approval (Segment President)  → TA_PARTNERS
+//       kind: "sga_final_approval"   (sourcing context — open requisition)
+//   • ANY request type's final approval                 → IT_PARTNERS
+//       kind: "it_final_approval"    (provisioning — laptop / accounts)
+//
+// Persisted in localStorage alongside the request store; cleared by the
+// "Reset demo data" button.
+// ---------------------------------------------------------------------------
+
+export type NotificationKind = "sga_final_approval" | "it_final_approval";
 
 export type Notification = {
   id: string;
   kind: NotificationKind;
   requestId: string;
-  recipientId: string; // matches TalentAcquisitionPartner.id
+  // For "sga_final_approval" → matches TA_PARTNERS.id.
+  // For "it_final_approval" → matches IT_PARTNERS.id.
+  recipientId: string;
   recipientName: string;
   recipientEmail: string;
   title: string;

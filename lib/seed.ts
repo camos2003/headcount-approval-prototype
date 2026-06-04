@@ -324,12 +324,13 @@ export const SEED_OUT_OF_PROCESS: OutOfProcessRequest[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Seed notifications — mirror the fan-out that would have fired when HC-1037
-// (Senior Account Manager) received its final Segment President approval on
-// 2026-04-10. Both TA partners get an unread, undismissed notification at
-// the same timestamp.
+// Seed notifications — mirror the fan-outs that would have fired on past
+// final approvals. Two recipient classes:
+//   • TA  fires only on SG&A backfill final approval  (HC-1037)
+//   • IT  fires on EVERY request type's final approval (HC-1037 + HC-1038)
 // ---------------------------------------------------------------------------
 export const SEED_NOTIFICATIONS: Notification[] = [
+  // ── HC-1037 (SG&A — Senior Account Manager) — TA + IT both fire ──
   {
     id: "NTF-rachel.brown-HC-1037",
     kind: "sga_final_approval",
@@ -355,6 +356,36 @@ export const SEED_NOTIFICATIONS: Notification[] = [
     message:
       "Senior Account Manager (Sales) submitted by Sasha Klein cleared final approval. Open the requisition when ready.",
     createdAt: "2026-04-10T16:20:00Z",
+    read: false,
+    dismissed: false,
+  },
+  {
+    id: "NTF-it.ops-HC-1037",
+    kind: "it_final_approval",
+    requestId: "HC-1037",
+    recipientId: "it.ops",
+    recipientName: "IT Ops",
+    recipientEmail: "it-ops@vomela.com",
+    title: "Provision new hire — Senior Account Manager",
+    message:
+      "Senior Account Manager (Sales) approved. Submitted by Sasha Klein. Start date: 2026-06-15. Prep laptop / accounts / accesses.",
+    createdAt: "2026-04-10T16:20:00Z",
+    read: false,
+    dismissed: false,
+  },
+
+  // ── HC-1038 (Direct Labor — Bindery Operator, retirement) — IT only ──
+  {
+    id: "NTF-it.ops-HC-1038",
+    kind: "it_final_approval",
+    requestId: "HC-1038",
+    recipientId: "it.ops",
+    recipientName: "IT Ops",
+    recipientEmail: "it-ops@vomela.com",
+    title: "Provision new hire — Bindery Operator",
+    message:
+      "Bindery Operator (Production - Phoenix) approved. Submitted by Priya Raman. Start date: 2026-05-20. Prep laptop / accounts / accesses.",
+    createdAt: "2026-04-09T14:10:00Z",
     read: false,
     dismissed: false,
   },

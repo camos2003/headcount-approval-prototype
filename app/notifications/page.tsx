@@ -3,15 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { TA_PARTNERS, type Notification } from "@/lib/types";
+import { TA_PARTNERS, IT_PARTNERS, type Notification } from "@/lib/types";
 import { formatDateTime, cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, BellOff, Check, X } from "lucide-react";
 
-// "all" = aggregate across both TA partners; otherwise a TA_PARTNERS.id.
-type ViewerId = "all" | (typeof TA_PARTNERS)[number]["id"];
+// "all" = aggregate across every recipient (TA + IT); otherwise the id
+// of a specific TA partner OR an IT partner (both registries are flat).
+type ViewerId =
+  | "all"
+  | (typeof TA_PARTNERS)[number]["id"]
+  | (typeof IT_PARTNERS)[number]["id"];
 
 export default function NotificationsPage() {
   const notifications = useStore((s) => s.notifications);
@@ -44,9 +48,10 @@ export default function NotificationsPage() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Notifications</h1>
         <p className="mt-1 text-muted-foreground">
-          Talent Acquisition partners receive an in-tool notification when an
-          SG&amp;A backfill clears final (Segment President) approval. TA is
-          not an approver on this flow.
+          In-tool notifications fire on final approval. Talent Acquisition
+          partners are notified on SG&amp;A backfill final approval (sourcing
+          context). IT is notified on every request type&apos;s final approval
+          (provisioning context).
         </p>
       </div>
 
@@ -57,12 +62,21 @@ export default function NotificationsPage() {
         </span>
         <div className="flex flex-wrap gap-2">
           <ViewerChip
-            label="All TA partners"
+            label="All recipients"
             count={totalForViewer("all")}
             active={viewer === "all"}
             onClick={() => setViewer("all")}
           />
           {TA_PARTNERS.map((p) => (
+            <ViewerChip
+              key={p.id}
+              label={p.name}
+              count={totalForViewer(p.id as ViewerId)}
+              active={viewer === p.id}
+              onClick={() => setViewer(p.id as ViewerId)}
+            />
+          ))}
+          {IT_PARTNERS.map((p) => (
             <ViewerChip
               key={p.id}
               label={p.name}

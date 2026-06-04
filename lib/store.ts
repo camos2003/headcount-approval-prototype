@@ -8,6 +8,7 @@ import {
   OutOfProcessRequest,
   Notification,
   TA_PARTNERS,
+  IT_PARTNERS,
   initialStatus,
   nextStatus,
   stageForStatus,
@@ -82,7 +83,7 @@ export const useStore = create<Store>()(
 
       approve: (id, note) => {
         set((state) => {
-          let fanout: Notification[] = [];
+          const fanout: Notification[] = [];
           const requests = state.requests.map((r) => {
             if (r.id !== id) return r;
             const stage = stageForStatus(r.status);
@@ -103,28 +104,55 @@ export const useStore = create<Store>()(
                 },
               ],
             };
-            // Fan-out: SG&A backfill just received its final (Segment
-            // President) approval. Notify each TA partner once per request.
-            // TA is informed-not-approving as of June 2026.
-            if (
-              r.requestType === "sga_backfill" &&
-              stage === "segment_president" &&
-              next === "approved"
-            ) {
-              fanout = TA_PARTNERS.map((p): Notification => ({
-                id: `NTF-${p.id}-${id}`,
-                kind: "sga_final_approval",
-                requestId: id,
-                recipientId: p.id,
-                recipientName: p.name,
-                recipientEmail: p.email,
-                title: `SG&A backfill approved — ${r.roleTitle}`,
-                message: `${r.roleTitle} (${r.department}) submitted by ${r.manager} cleared final approval. Open the requisition when ready.`,
-                createdAt: ts,
-                read: false,
-                dismissed: false,
-              }));
+
+            // Final-approval fan-outs — when this approval is the LAST in
+            // the chain (next === "approved"). Two recipient classes fire
+            // independently; the SG&A flow triggers both on the same
+            // approval event.
+            if (next === "approved") {
+              // IT — fires on EVERY request type's final approval.
+              // Provisioning context: laptop / accounts / accesses.
+              fanout.push(
+                ...IT_PARTNERS.map(
+                  (p): Notification => ({
+                    id: `NTF-${p.id}-${id}`,
+                    kind: "it_final_approval",
+                    requestId: id,
+                    recipientId: p.id,
+                    recipientName: p.name,
+                    recipientEmail: p.email,
+                    title: `Provision new hire — ${r.roleTitle}`,
+                    message: `${r.roleTitle} (${r.department}) approved. Submitted by ${r.manager}. Start date: ${r.startDate}. Prep laptop / accounts / accesses.`,
+                    createdAt: ts,
+                    read: false,
+                    dismissed: false,
+                  }),
+                ),
+              );
+
+              // TA — additionally fires only on SG&A backfill final approval.
+              // Sourcing context: open the requisition.
+              if (r.requestType === "sga_backfill") {
+                fanout.push(
+                  ...TA_PARTNERS.map(
+                    (p): Notification => ({
+                      id: `NTF-${p.id}-${id}`,
+                      kind: "sga_final_approval",
+                      requestId: id,
+                      recipientId: p.id,
+                      recipientName: p.name,
+                      recipientEmail: p.email,
+                      title: `SG&A backfill approved — ${r.roleTitle}`,
+                      message: `${r.roleTitle} (${r.department}) submitted by ${r.manager} cleared final approval. Open the requisition when ready.`,
+                      createdAt: ts,
+                      read: false,
+                      dismissed: false,
+                    }),
+                  ),
+                );
+              }
             }
+
             return updated;
           });
           return {
