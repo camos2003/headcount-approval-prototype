@@ -15,7 +15,7 @@ pr:
       - main
 
 # Pulls the shared build/push template from the citizen-dev / engineering
-# templates repo. `endpoint:` is the AzDO Bitbucket service connection name —
+# templates repo. `endpoint:` is the AzDO Bitbucket service connection name.
 resources:
   repositories:
     - repository: templates
@@ -50,15 +50,15 @@ variables:
     value: citizen-dev/headcount-approval
 
 steps:
-  # Full git history so the container-image-build template can resolve fullSemVer via gitversion.
+  # Full git history so the container-image-build template can resolve SemVer via gitversion.
   - checkout: self
     fetchDepth: 0
     clean: true
 
-  - task: NodeTool@0
+  - task: UseNode@1
     displayName: Install Node 22
     inputs:
-      versionSpec: '22.x'
+      version: '22.x'
 
   - script: npm ci --prefer-offline
     displayName: Install dependencies (npm ci)
@@ -73,7 +73,7 @@ steps:
     displayName: Build (Next.js static export)
 
   # GitVersion CLI — required by the container-image-build template's
-  # `gitversion /showvariable fullSemVer` call. Installed via `dotnet tool`
+  # `gitversion /showvariable SemVer` call. Installed via `dotnet tool`
   # (dotnet SDK is preinstalled on ubuntu-latest) so the pipeline has zero
   # marketplace-extension dependency. GitVersion.Tool 6.x installs as
   # `dotnet-gitversion`; symlink to `gitversion` so the template's call name
@@ -90,7 +90,7 @@ steps:
     displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
 
   # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
-  # comes from the template: <fullSemVer>-<short-sha>. Template defaults the
+  # comes from the template: <SemVer>-<short-sha>. Template defaults the
   # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
   # and build_context to $(Build.SourcesDirectory) — leave those defaults.
   - template: container-image-build.yaml@templates
@@ -101,19 +101,26 @@ steps:
 
   # Helm deploy — materializes the kubeconfig secret to a tempfile, then runs
   # the same `helm upgrade --install` you've validated locally. Microsoft-hosted
-  # ubuntu-latest agents ship with helm + kubectl preinstalled. Gated on `main`
-  # so PR builds don't redeploy. Drop the condition to test deploy from a branch.
+  # ubuntu-latest agents ship with helm + kubectl preinstalled.
+  #
+  # Image tag is derived the SAME way the container-image-build template tags it
+  # (gitversion SemVer + short sha) so the chart runs exactly what was
+  # just built and pushed. gitversion is already on PATH from the install step.
+  #
+  # NOTE: gate temporarily widened to include feature/dev-db for the first-URL
+  # lap. Revert to main-only once the URL is confirmed.
   - script: |
       set -euo pipefail
+      IMAGE_TAG="$(gitversion /showvariable SemVer)-$(git rev-parse --short HEAD)"
       KCFG="$(Agent.TempDirectory)/kubeconfig"
       printf '%s' "$AKS_KUBECONFIG" > "$KCFG"
       chmod 600 "$KCFG"
       export KUBECONFIG="$KCFG"
       kubectl cluster-info | head -2
-      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --create-namespace --wait --timeout 5m
+      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --create-namespace --wait --timeout 5m --set app.image=pflsuperman.azurecr.io/$(imageRepository):${IMAGE_TAG}
     displayName: Helm upgrade --install (AKS, development)
     env:
       # Secret variables from the library aren't auto-exposed to script steps;
       # passthrough explicitly. Rename to whatever the linked Key Vault uses.
       AKS_KUBECONFIG: $(kubeconfig-dev-hr)
-    condition: and(succeeded(), eq(variables['Build.SourceBranchName'], 'main'))
+    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/feature/dev-db'))

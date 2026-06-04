@@ -34,6 +34,16 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: postgres
 {{- end -}}
 
+{{- define "headcount-approval-process.appName" -}}
+{{- printf "%s-web" (include "headcount-approval-process.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "headcount-approval-process.appSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "headcount-approval-process.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: web
+{{- end -}}
+
 {{- define "headcount-approval-process.passwordSecretName" -}}
 {{- if .Values.db.existingSecret -}}
 {{- .Values.db.existingSecret -}}

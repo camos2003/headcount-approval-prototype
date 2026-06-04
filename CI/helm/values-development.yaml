@@ -1,5 +1,14 @@
-# Development environment — local Postgres StatefulSet inside the chart.
+# Development environment — local Postgres StatefulSet + nginx web pod + AGIC ingress.
 # Renders cleanly on AKS dev clusters and on kind / Docker Desktop.
+
+app:
+  enabled: true
+  # image left empty on purpose — the pipeline supplies the built tag via
+  # --set app.image=pflsuperman.azurecr.io/citizen-dev/headcount-approval:<tag>
+  ingress:
+    enabled: true
+    host: headcount-approval.aksdev.pflnet.net
+    sslCertificate: star-aksdev-pflnet-net-cert
 
 db:
   enabled: true

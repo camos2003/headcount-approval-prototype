@@ -11,8 +11,11 @@
 #   - Audit log retention policy
 #   - Access review by data path
 #
-# Disabling the dev StatefulSet so a `helm template -f values-production.yaml`
-# rendered against this chart produces nothing — prod must use a different
-# chart (or this chart extended after Tier 3 review). Hard guard, not a style choice.
+# Disabling both the dev StatefulSet AND the web app so a
+# `helm template -f values-production.yaml` rendered against this chart produces
+# nothing — prod must use a different chart (or this chart extended after Tier 3
+# review). Hard guard, not a style choice.
+app:
+  enabled: false
 db:
   enabled: false
