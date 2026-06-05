@@ -32,15 +32,13 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
-            # Cosmos DB for MongoDB connection string. Sourced from the
-            # Key Vault-mirrored Secret (akv2k8s) in this namespace, or the
-            # dev fallback Secret the chart renders when mongo.existingSecret
-            # is empty (see templates/secret.yaml).
+            # Cosmos DB for MongoDB connection string — akv2k8s env-injection ONLY.
+            # The value is fetched from Key Vault at container start by the akv2k8s
+            # mutating webhook (namespace labeled azure-key-vault-env-injection=enabled)
+            # and injected into the process env. The secret is NEVER stored as a
+            # k8s Secret in etcd. Form: `<AzureKeyVaultSecret>@azurekeyvault`.
             - name: MONGODB_URI
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "headcount-approval-process.mongoSecretName" . }}
-                  key: {{ .Values.mongo.secretKey }}
+              value: "{{ .Values.mongo.akvsName }}@azurekeyvault"
             - name: MONGODB_DB
               value: {{ .Values.mongo.database | quote }}
           readinessProbe:

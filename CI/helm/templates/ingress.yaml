@@ -1,4 +1,6 @@
 {{- if and .Values.app.enabled .Values.app.ingress.enabled }}
+{{/* Route to the oauth2-proxy gate when auth is enabled, else straight to the web app. */}}
+{{- $backend := ternary (include "headcount-approval-process.authName" .) (include "headcount-approval-process.appName" .) .Values.auth.enabled -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -38,7 +40,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "headcount-approval-process.appName" . }}
+                name: {{ $backend }}
                 port:
                   number: 80
 {{- end }}

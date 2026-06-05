@@ -6,12 +6,15 @@ headcount-approval-process deployed.
   image:      {{ .Values.app.image }}
 
 Persistence — Azure Cosmos DB for MongoDB (db: {{ .Values.mongo.database }}):
-  MONGODB_URI is read from Secret/{{ include "headcount-approval-process.mongoSecretName" . }} key {{ .Values.mongo.secretKey }}.
-  {{- if .Values.mongo.existingSecret }}
-  Source: akv2k8s-mirrored from Key Vault (ctzndv) into this namespace.
-  {{- else }}
-  Source: dev fallback Secret rendered by the chart (mongo.connectionString).
-  {{- end }}
+  MONGODB_URI is injected at container start by akv2k8s env-injection from
+  `{{ .Values.mongo.akvsName }}@azurekeyvault` (Key Vault ctzndv). No k8s Secret.
+  Namespace must be labeled azure-key-vault-env-injection=enabled.
+{{- if .Values.auth.enabled }}
+
+SSO — Entra (oauth2-proxy) in front of the app:
+  Only the allowed group ({{ .Values.auth.allowedGroup }}) may sign in.
+  client/cookie secrets injected via @azurekeyvault (no k8s Secret).
+{{- end }}
 
 Checks:
   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "headcount-approval-process.appName" . }}

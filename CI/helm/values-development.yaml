@@ -9,8 +9,17 @@ app:
     sslCertificate: star-pfl-dev-cert
     sslRedirect: false
 
+auth:
+  enabled: true
+  tenantId: "cb8bd4b8-074f-4349-a712-a8827eeed957"
+  clientId: "ad022159-d137-4424-a478-e1306702e1ed"      # headcount-approval (citizen-dev) app reg
+  allowedGroup: "c2a972ce-10ac-48f7-b1c7-3108943fec4e"  # Citizen Developers
+  # akv2k8s env-injection ONLY — AzureKeyVaultSecret CR names (objects in ctzndv)
+  clientSecretAkvs: headcount-oauth2-client-secret
+  cookieSecretAkvs: headcount-oauth2-cookie-secret
+
 mongo:
-  # akv2k8s mirrors the ctzndv Key Vault secret into dev-hr as this Secret.
-  existingSecret: headcount-mongo
-  secretKey: connection-string
   database: hr
+  # akv2k8s env-injection from ctzndv (object hr-documentdb-connstring).
+  useEnvInjection: true
+  akvsName: headcount-mongo

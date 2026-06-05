@@ -27,13 +27,32 @@ function clientPromise(): Promise<MongoClient> {
   if (!uri) {
     throw new Error(
       "MONGODB_URI is not set — the app cannot reach Cosmos. In-cluster this " +
-        "comes from the headcount-mongo Key Vault secret via akv2k8s.",
+        "comes from the headcount-mongo Key Vault secret (akv2k8s env-injection).",
     );
   }
   if (!global._hcMongo) {
-    global._hcMongo = new MongoClient(uri).connect();
+    global._hcMongo = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 8000,
+      connectTimeoutMS: 10000,
+      maxPoolSize: 10,
+    })
+      .connect()
+      // Don't cache a rejected promise — otherwise one boot-time blip wedges
+      // every later request. Clear the cache so the next call reconnects.
+      .catch((e) => {
+        global._hcMongo = undefined;
+        throw e;
+      });
   }
   return global._hcMongo;
+}
+
+// The Mongo driver embeds the full connection URI (with password) in many
+// error messages/stacks. NEVER log a raw driver error — redact through this
+// first, and never serialize errors into an HTTP response.
+export function redactMongoError(e: unknown): string {
+  const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  return msg.replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]*@/gi, "$1***:***@");
 }
 
 export async function getDb(): Promise<Db> {
@@ -46,4 +65,5 @@ export const COLLECTIONS = {
   requests: "headcountRequests",
   outOfProcess: "outOfProcessRequests",
   notifications: "notifications",
+  audit: "approvalAudit",
 } as const;
