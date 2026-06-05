@@ -7,10 +7,20 @@ metadata:
     {{- include "headcount-approval-process.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
   annotations:
+    # PUBLIC exposure on the App Gateway's public frontend — do NOT set
+    # use-private-ip (that's the internal-only path). headcount.pfl.dev is
+    # served by the public AGW with the star-pfl-dev wildcard cert.
+    {{- if not .Values.app.ingress.public }}
     appgw.ingress.kubernetes.io/use-private-ip: "true"
+    {{- end }}
     appgw.ingress.kubernetes.io/request-timeout: "120"
     {{- with .Values.app.ingress.sslCertificate }}
+    # Cert is pre-bound on the App Gateway (like edgetosftp) — referenced by
+    # name, not a k8s TLS secret / cert-manager Certificate.
     appgw.ingress.kubernetes.io/appgw-ssl-certificate: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.app.ingress.sslRedirect }}
+    # Off by default → AGIC stands up ONLY the 443 listener (no extra :80).
     appgw.ingress.kubernetes.io/ssl-redirect: "true"
     {{- end }}
 spec:
@@ -24,8 +34,8 @@ spec:
     - host: {{ .Values.app.ingress.host }}
       http:
         paths:
-          - path: /*
-            pathType: ImplementationSpecific
+          - path: /
+            pathType: Prefix
             backend:
               service:
                 name: {{ include "headcount-approval-process.appName" . }}

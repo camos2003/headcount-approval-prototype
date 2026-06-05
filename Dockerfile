@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 #
 # Multi-stage build for the headcount-approval-process Next.js app.
-# next.config.js sets output:"export" → the build emits a static HTML/JS bundle
-# under ./out, which nginx serves in the runtime stage. No Node runtime in the
-# final image.
+# The app now has API routes that talk to Azure Cosmos DB for MongoDB, so it
+# runs as a Node server (next.config.js output:"standalone") — not the old
+# nginx-static export.
 
 # ---- builder ---------------------------------------------------------------
 FROM node:22-alpine AS builder
@@ -13,15 +13,24 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --prefer-offline --no-audit
 
-# Bring in the rest of the source and produce the static export at /app/out.
+# Bring in the rest of the source and produce the standalone server build.
 COPY . .
 RUN npm run build
 
 # ---- runtime ---------------------------------------------------------------
-FROM nginx:1.27-alpine AS runtime
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
 
-# Default nginx config serves /usr/share/nginx/html on :80 — that's all we need
-# for a static export with trailingSlash:true.
-COPY --from=builder /app/out /usr/share/nginx/html
+# Run as the built-in non-root node user.
+USER node
 
-EXPOSE 80
+# standalone output bundles a minimal server.js + just the node_modules it needs.
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/public ./public
+
+EXPOSE 3000
+CMD ["node", "server.js"]

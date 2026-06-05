@@ -1,21 +1,16 @@
-# Development environment — local Postgres StatefulSet + nginx web pod + AGIC ingress.
-# Renders cleanly on AKS dev clusters and on kind / Docker Desktop.
-
+# Development environment (the only environment). Concrete values for AKS dev,
+# namespace dev-hr. Image is supplied by the pipeline via --set app.image.
 app:
   enabled: true
-  # image left empty on purpose — the pipeline supplies the built tag via
-  # --set app.image=pflsuperman.azurecr.io/citizen-dev/headcount-approval:<tag>
   ingress:
     enabled: true
-    host: headcount-approval.aksdev.pflnet.net
-    sslCertificate: star-aksdev-pflnet-net-cert
+    public: true
+    host: headcount.pfl.dev
+    sslCertificate: star-pfl-dev-cert
+    sslRedirect: false
 
-db:
-  enabled: true
-  password: "headcount-dev"   # dev-only; safe to commit. NEVER copy into prod.
-  storage:
-    size: 1Gi
-    storageClassName: ""      # cluster default
-  initdb:
-    schema: true
-    seed: true
+mongo:
+  # akv2k8s mirrors the ctzndv Key Vault secret into dev-hr as this Secret.
+  existingSecret: headcount-mongo
+  secretKey: connection-string
+  database: hr

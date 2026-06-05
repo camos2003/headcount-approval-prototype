@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { serverStateStorage } from "./state-storage";
 import {
   HeadcountRequest,
   ApprovalStage,
@@ -237,9 +238,18 @@ export const useStore = create<Store>()(
           notifications: SEED_NOTIFICATIONS,
         }),
     }),
-    // v3: TA removed from sga_backfill routing chain; notifications slice added.
-    // Bumping the persist key wipes stale v2 state (which may have requests
-    // parked at pending_talent_acquisition) on next page load.
-    { name: "headcount-store-v3" },
+    {
+      // v3: TA removed from sga_backfill routing chain; notifications slice added.
+      name: "headcount-store-v3",
+      // Persistence moved from localStorage → Cosmos (MongoDB) via /api/state.
+      // Hydration is async now: first paint shows the seed initial state, then
+      // the store rehydrates from the server. Only the data slices are persisted.
+      storage: createJSONStorage(() => serverStateStorage),
+      partialize: (state) => ({
+        requests: state.requests,
+        outOfProcess: state.outOfProcess,
+        notifications: state.notifications,
+      }),
+    },
   ),
 );

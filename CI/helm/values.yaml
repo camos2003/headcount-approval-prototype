@@ -1,9 +1,8 @@
-# Defaults for the dev-only Postgres StatefulSet. Override per env via
-# values-development.yaml (focus of this chart) or a future values-production.yaml
-# (Tier 3 — gated by the Citizen Developer Governance Framework).
+# headcount-approval-process — single environment (AKS dev / namespace dev-hr).
+# Persistence is Azure Cosmos DB for MongoDB (vCore); there is NO in-cluster
+# database. The web pod is the Next.js standalone server (port 3000) talking to
+# Cosmos via MONGODB_URI.
 
-# Web app — nginx serving the static Next.js export. Image is built + pushed by
-# the AzDO pipeline; the helm step supplies the exact tag via --set app.image.
 app:
   enabled: true
   image: ""                      # full ref incl. tag — REQUIRED at deploy (set by pipeline)
@@ -12,46 +11,29 @@ app:
   imagePullSecret: pflsuperman
   resources:
     requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 200m
-      memory: 128Mi
-  ingress:
-    enabled: true
-    # AGIC / Application Gateway. Wildcard cert *.aksdev.pflnet.net lives on the
-    # App Gateway and is referenced by name, not a k8s TLS secret.
-    host: headcount-approval.aksdev.pflnet.net
-    sslCertificate: star-aksdev-pflnet-net-cert
-
-db:
-  enabled: true
-  image:
-    repository: postgres
-    tag: "16-alpine"
-    pullPolicy: IfNotPresent
-  name: headcount
-  user: headcount
-  # Dev-only default. Override in values-development.yaml; never in values-production.yaml.
-  password: "headcount-dev"
-  # Set to the name of an existing Secret containing POSTGRES_PASSWORD to skip
-  # the templated Secret (e.g. for a Key Vault CSI reference in prod).
-  existingSecret: ""
-  port: 5432
-  storage:
-    size: 1Gi
-    # Empty = use cluster default StorageClass. Works on AKS, kind, Docker Desktop.
-    storageClassName: ""
-  resources:
-    requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 128Mi
     limits:
       cpu: 500m
       memory: 512Mi
-  # When true, mount 01_schema.sql + 02_seed.sql into /docker-entrypoint-initdb.d
-  # so a fresh PVC bootstraps the schema and demo rows. Postgres only runs these
-  # on first init — re-mounts against an existing PVC are a no-op.
-  initdb:
-    schema: true
-    seed: true
+  ingress:
+    enabled: true
+    # PUBLIC App Gateway frontend (like edgetosftp). Cert is pre-bound on the AGW.
+    public: true
+    host: headcount.pfl.dev
+    sslCertificate: star-pfl-dev-cert
+    sslRedirect: false           # 443-only listener; no extra :80
+
+# Cosmos DB for MongoDB connection. The app reads MONGODB_URI from this Secret.
+# In-cluster, mirror the connection string from Key Vault (ctzndv) into the
+# namespace with akv2k8s and point existingSecret at it. The connection string
+# itself is NEVER committed.
+mongo:
+  # Name of an akv2k8s-mirrored Secret holding the connection string. When set,
+  # the chart does NOT render its own Secret.
+  existingSecret: headcount-mongo
+  secretKey: connection-string
+  database: hr
+  # Dev-only fallback — only used when existingSecret is "" and this is supplied
+  # via `--set mongo.connectionString=...`. Never put a real value here.
+  connectionString: ""

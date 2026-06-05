@@ -1,21 +1,29 @@
 # Azure DevOps pipeline — headcount-approval-process.
-# Microsoft-hosted ubuntu-latest agent (NOT the self-hosted "Default" pool).
-# Stages, in one job: npm audit/lint/build → docker build+push to
-# pflsuperman.azurecr.io via shared container-image-build template → helm
-# upgrade --install to AKS dev / dev-hr (gated on main).
+# Mirrors the edgetosftp citizen-dev pattern. Self-hosted "Default" pool — its
+# agents have network line-of-sight to the PRIVATE dev AKS API
+# (aks.dev.privatelink.centralus.azmk8s.io); Microsoft-hosted agents cannot
+# reach the private endpoint, so the helm step would fail to connect from them.
+#
+# Stages, one job: npm audit/lint/build → docker build+push to
+# pflsuperman.azurecr.io (shared container-image-build template) → helm
+# upgrade --install to AKS dev / dev-hr. The app persists to Azure Cosmos DB
+# for MongoDB; the connection string is injected in-cluster via akv2k8s
+# (Secret headcount-mongo) — NOT through this pipeline.
 
 trigger:
   branches:
     include:
       - main
+      # TEMPORARY: build this branch for a deploy lap before merge.
+      - feature/dev-db
 
 pr:
   branches:
     include:
       - main
 
-# Pulls the shared build/push template from the citizen-dev / engineering
-# templates repo. `endpoint:` is the AzDO Bitbucket service connection name.
+# Shared build/push template from the citizen-dev / engineering templates repo.
+# `endpoint:` is the AzDO Bitbucket service connection name.
 resources:
   repositories:
     - repository: templates
@@ -24,14 +32,19 @@ resources:
       ref: refs/heads/master
       endpoint: "pflautomation-bitbucket"
 
+# Self-hosted pool with access to the private dev AKS endpoint.
 pool:
-  vmImage: ubuntu-latest
+  name: Default
 
-# Variables — scaffold. Adjust names to match what's in your AzDO library.
-# The variable group must be linked to Azure Key Vault and contain at least
-# AKS_KUBECONFIG (the full ~/.kube/config payload for the target cluster).
+# The variable group is linked to the citizen-dev Key Vault (ctzndv) and must
+# contain at least:
+#   kubeconfig-dev-hr            — kubeconfig minted from the headcount-approval-deployer SA
+#   pflsuperman-registry-user    — ACR push username
+#   pflsuperman-registry-password
+# The Cosmos connection string is injected into the cluster Secret out-of-band
+# (akv2k8s, Secret headcount-mongo) — NOT passed through this pipeline.
 variables:
-  - group: azvault-ctzndev   # <-- vault library name
+  - group: azvault-ctzndev
 
   - name: helmReleaseName
     value: headcount-approval-process
@@ -42,10 +55,6 @@ variables:
   - name: kubeNamespace
     value: dev-hr
 
-  # Container image — pushed to pflsuperman.azurecr.io (citizen-dev shared registry).
-  # Registry creds live in the same azvault-ctzndev library as secrets:
-  #   pflsuperman-registry-user
-  #   pflsuperman-registry-password
   - name: imageRepository
     value: citizen-dev/headcount-approval
 
@@ -70,18 +79,16 @@ steps:
     displayName: TypeScript type check (tsc --noEmit)
 
   - script: npm run build
-    displayName: Build (Next.js static export)
+    displayName: Build (Next.js standalone server)
 
   # GitVersion CLI — required by the container-image-build template's
-  # `gitversion /showvariable SemVer` call. Installed via `dotnet tool`
-  # (dotnet SDK is preinstalled on ubuntu-latest) so the pipeline has zero
-  # marketplace-extension dependency. GitVersion.Tool 6.x installs as
-  # `dotnet-gitversion`; symlink to `gitversion` so the template's call name
-  # resolves. `##vso[task.prependpath]` makes the tool dir available to
-  # subsequent steps.
+  # `gitversion /showvariable SemVer` call. `update` is idempotent on the
+  # persistent Default-pool agents (plain `install` errors "already installed"
+  # and trips set -e on a re-run). GitVersion.Tool 6.x installs as
+  # `dotnet-gitversion`; symlink to `gitversion` so the template's call resolves.
   - script: |
       set -euo pipefail
-      dotnet tool install --global GitVersion.Tool --version 6.*
+      dotnet tool update --global GitVersion.Tool --version 6.*
       echo "##vso[task.prependpath]$HOME/.dotnet/tools"
       if [ ! -e "$HOME/.dotnet/tools/gitversion" ] && [ -e "$HOME/.dotnet/tools/dotnet-gitversion" ]; then
         ln -s "$HOME/.dotnet/tools/dotnet-gitversion" "$HOME/.dotnet/tools/gitversion"
@@ -89,7 +96,7 @@ steps:
       "$HOME/.dotnet/tools/gitversion" /version
     displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
 
-  # Build + push the nginx-static image to pflsuperman.azurecr.io. Tag pattern
+  # Build + push the Node-server image to pflsuperman.azurecr.io. Tag pattern
   # comes from the template: <SemVer>-<short-sha>. Template defaults the
   # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
   # and build_context to $(Build.SourcesDirectory) — leave those defaults.
@@ -100,12 +107,12 @@ steps:
       container_registry_password: $(pflsuperman-registry-password)
 
   # Helm deploy — materializes the kubeconfig secret to a tempfile, then runs
-  # the same `helm upgrade --install` you've validated locally. Microsoft-hosted
-  # ubuntu-latest agents ship with helm + kubectl preinstalled.
+  # helm upgrade --install. Image tag is derived the SAME way the
+  # container-image-build template tags it (gitversion SemVer + short sha) so the
+  # chart runs exactly what was just built. gitversion is on PATH from above.
   #
-  # Image tag is derived the SAME way the container-image-build template tags it
-  # (gitversion SemVer + short sha) so the chart runs exactly what was
-  # just built and pushed. gitversion is already on PATH from the install step.
+  # No --create-namespace: dev-hr is pre-created by SRE and the scoped deployer
+  # SA intentionally cannot create cluster-scoped namespaces.
   #
   # NOTE: gate temporarily widened to include feature/dev-db for the first-URL
   # lap. Revert to main-only once the URL is confirmed.
@@ -116,11 +123,13 @@ steps:
       printf '%s' "$AKS_KUBECONFIG" > "$KCFG"
       chmod 600 "$KCFG"
       export KUBECONFIG="$KCFG"
-      kubectl cluster-info | head -2
-      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --create-namespace --wait --timeout 5m --set app.image=pflsuperman.azurecr.io/$(imageRepository):${IMAGE_TAG}
+      # Scoped connectivity check — the deployer SA can't read kube-system
+      # (cluster-info is Forbidden); list something inside its own namespace.
+      kubectl -n $(kubeNamespace) get serviceaccounts >/dev/null && echo "kubeconfig reaches $(kubeNamespace)"
+      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --wait --timeout 5m --set app.image=pflsuperman.azurecr.io/$(imageRepository):${IMAGE_TAG}
     displayName: Helm upgrade --install (AKS, development)
     env:
       # Secret variables from the library aren't auto-exposed to script steps;
-      # passthrough explicitly. Rename to whatever the linked Key Vault uses.
+      # pass through explicitly.
       AKS_KUBECONFIG: $(kubeconfig-dev-hr)
     condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/feature/dev-db'))
