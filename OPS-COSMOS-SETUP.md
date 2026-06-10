@@ -130,34 +130,7 @@ az keyvault secret set \
   --value 'mongodb+srv://hr_admin:<pwd>@zzzz.global.mongocluster.cosmos.azure.com/hr?authSource=admin&tls=true&authMechanism=SCRAM-SHA-256&retrywrites=false&maxIdleTimeMS=120000'
 ```
 
-## Step 3 — Mirror into the namespace with akv2k8s
-
-The chart expects a Secret named `headcount-mongo` with key `connection-string`
-in `dev-hr`. Create the `AzureKeyVaultSecret` that produces it:
-
-```yaml
-apiVersion: spv.no/v2beta1
-kind: AzureKeyVaultSecret
-metadata:
-  name: headcount-mongo
-  namespace: dev-hr
-spec:
-  vault:
-    name: ctzndv
-    object:
-      name: headcount-mongo-connstring
-      type: secret
-  output:
-    secret:
-      name: headcount-mongo          # matches mongo.existingSecret in CI/helm/values.yaml
-      dataKey: connection-string     # matches mongo.secretKey
-      type: Opaque
-```
-
-Prereq: the akv2k8s controller's managed identity needs **get** on secrets in
-`ctzndv`. If the synced Secret never appears, that grant is the usual cause.
-
-## Step 4 — Verify
+## Step 3 — Verify
 
 ```sh
 # Secret materialized in the namespace
