@@ -28,12 +28,30 @@ app:
 # In-cluster, mirror the connection string from Key Vault (ctzndv) into the
 # namespace with akv2k8s and point existingSecret at it. The connection string
 # itself is NEVER committed.
+# Entra SSO gate (oauth2-proxy) in front of the web app. Only members of the
+# allowed Entra group can reach it. Mirrors the edgetosftp pattern.
+auth:
+  enabled: true
+  image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+  replicas: 1
+  tenantId: "cb8bd4b8-074f-4349-a712-a8827eeed957"     # PFL / Vomela tenant
+  clientId: "<APP_REG_CLIENT_ID>"                       # fill from the app registration (az output)
+  allowedGroup: "c2a972ce-10ac-48f7-b1c7-3108943fec4e"  # "Citizen Developers" Entra group
+  # Credentials via akv2k8s env-injection ONLY (no k8s Secret). These are the
+  # AzureKeyVaultSecret CR names whose vault objects live in ctzndv.
+  clientSecretAkvs: headcount-oauth2-client-secret
+  cookieSecretAkvs: headcount-oauth2-cookie-secret
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
 mongo:
-  # Name of an akv2k8s-mirrored Secret holding the connection string. When set,
-  # the chart does NOT render its own Secret.
-  existingSecret: headcount-mongo
-  secretKey: connection-string
   database: hr
-  # Dev-only fallback — only used when existingSecret is "" and this is supplied
-  # via `--set mongo.connectionString=...`. Never put a real value here.
-  connectionString: ""
+  # akv2k8s env-injection ONLY. MONGODB_URI is resolved at container start from
+  # Key Vault via `<akvsName>@azurekeyvault` (namespace labeled
+  # azure-key-vault-env-injection=enabled). No k8s Secret is ever created/stored.
+  akvsName: headcount-mongo        # AzureKeyVaultSecret CR name (object: hr-documentdb-connstring)

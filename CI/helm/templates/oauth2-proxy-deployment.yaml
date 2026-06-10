@@ -1,0 +1,69 @@
+{{- if .Values.auth.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "headcount-approval-process.authName" . }}
+  labels:
+    {{- include "headcount-approval-process.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  replicas: {{ .Values.auth.replicas }}
+  selector:
+    matchLabels:
+      {{- include "headcount-approval-process.authSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "headcount-approval-process.authSelectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: {{ .Values.auth.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://login.microsoftonline.com/{{ .Values.auth.tenantId }}/v2.0
+            - --client-id={{ .Values.auth.clientId }}
+            - --redirect-url=https://{{ .Values.app.ingress.host }}/oauth2/callback
+            # Only this Entra security group may sign in.
+            - --allowed-group={{ .Values.auth.allowedGroup }}
+            - --oidc-groups-claim=groups
+            - --scope=openid email profile
+            - --email-domain=*
+            # Authenticated traffic is proxied to the Next.js web app (:80 → :3000).
+            - --upstream=http://{{ include "headcount-approval-process.appName" . }}.{{ .Release.Namespace }}.svc.cluster.local:80
+            - --http-address=0.0.0.0:4180
+            # Behind the App Gateway → trust X-Forwarded-* and require secure cookies.
+            - --reverse-proxy=true
+            - --cookie-secure=true
+            - --skip-provider-button=true
+          env:
+            # akv2k8s env-injection ONLY — no k8s Secret. Values fetched from Key
+            # Vault at container start. Form: `<AzureKeyVaultSecret>@azurekeyvault`.
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              value: "{{ .Values.auth.clientSecretAkvs }}@azurekeyvault"
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              value: "{{ .Values.auth.cookieSecretAkvs }}@azurekeyvault"
+          ports:
+            - name: http
+              containerPort: 4180
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.auth.resources | nindent 12 }}
+{{- end }}

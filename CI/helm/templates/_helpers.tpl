@@ -34,13 +34,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: web
 {{- end -}}
 
-{{/* Name of the Secret holding the Mongo/Cosmos connection string.
-     Prefer a Key Vault-backed Secret (mongo.existingSecret, via akv2k8s);
-     otherwise the chart renders a dev-only fallback Secret. */}}
-{{- define "headcount-approval-process.mongoSecretName" -}}
-{{- if .Values.mongo.existingSecret -}}
-{{- .Values.mongo.existingSecret -}}
-{{- else -}}
-{{- printf "%s-mongo" (include "headcount-approval-process.fullname" .) -}}
+{{- define "headcount-approval-process.authName" -}}
+{{- printf "%s-auth" (include "headcount-approval-process.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
+
+{{- define "headcount-approval-process.authSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "headcount-approval-process.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: auth
 {{- end -}}
+

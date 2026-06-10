@@ -15,7 +15,7 @@ trigger:
     include:
       - main
       # TEMPORARY: build this branch for a deploy lap before merge.
-      - feature/dev-db
+      - feature/production-e2e-cicd
 
 pr:
   branches:
@@ -114,8 +114,8 @@ steps:
   # No --create-namespace: dev-hr is pre-created by SRE and the scoped deployer
   # SA intentionally cannot create cluster-scoped namespaces.
   #
-  # NOTE: gate temporarily widened to include feature/dev-db for the first-URL
-  # lap. Revert to main-only once the URL is confirmed.
+  # NOTE: gate temporarily widened to include feature/production-e2e-cicd for the
+  # e2e deploy lap. Revert to main-only once the deploy is confirmed stable.
   - script: |
       set -euo pipefail
       IMAGE_TAG="$(gitversion /showvariable SemVer)-$(git rev-parse --short HEAD)"
@@ -132,4 +132,4 @@ steps:
       # Secret variables from the library aren't auto-exposed to script steps;
       # pass through explicitly.
       AKS_KUBECONFIG: $(kubeconfig-dev-hr)
-    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/feature/dev-db'))
+    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/feature/production-e2e-cicd'))

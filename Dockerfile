@@ -23,6 +23,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+# Raise Node's HTTP header limit (default 16KB) so the chunked oauth2-proxy /
+# Entra session cookie forwarded by the SSO gate doesn't get 431'd upstream.
+# Node equivalent of the nginx large-header buffers in edgetosftp.
+ENV NODE_OPTIONS=--max-http-header-size=65536
 
 # Run as the built-in non-root node user.
 USER node
