@@ -1,29 +1,22 @@
 # Azure DevOps pipeline — headcount-approval-process.
-# Mirrors the edgetosftp citizen-dev pattern. Self-hosted "Default" pool — its
-# agents have network line-of-sight to the PRIVATE dev AKS API
-# (aks.dev.privatelink.centralus.azmk8s.io); Microsoft-hosted agents cannot
-# reach the private endpoint, so the helm step would fail to connect from them.
+# Fully template + inheritance driven: trigger/pr + the templates repo resource +
+# an `extends:` block. ALL build/deploy logic lives in the shared
+# citizen-dev-app-pipeline template — no bespoke steps here. Next.js server image
+# (nodeBuild:true) → dev-hr. The Cosmos (Mongo) connection string is injected
+# in-cluster via akv2k8s — NOT through this pipeline.
 #
-# Stages, one job: npm audit/lint/build → docker build+push to
-# pflsuperman.azurecr.io (shared container-image-build template) → helm
-# upgrade --install to AKS dev / dev-hr. The app persists to Azure Cosmos DB
-# for MongoDB; the connection string is injected in-cluster via akv2k8s
-# (Secret headcount-mongo) — NOT through this pipeline.
-
+# NOTE: app=headcount-approval is the reconciler/preflight identity (drives the
+# headcount-approval-infra-status ConfigMap); helmReleaseName=headcount-approval-process
+# is the helm release. They intentionally differ.
 trigger:
   branches:
     include:
       - main
-      # TEMPORARY: build this branch for a deploy lap before merge.
-      - feature/production-e2e-cicd
-
 pr:
   branches:
     include:
       - main
 
-# Shared build/push template from the citizen-dev / engineering templates repo.
-# `endpoint:` is the AzDO Bitbucket service connection name.
 resources:
   repositories:
     - repository: templates
@@ -32,104 +25,15 @@ resources:
       ref: refs/heads/master
       endpoint: "pflautomation-bitbucket"
 
-# Self-hosted pool with access to the private dev AKS endpoint.
-pool:
-  name: Default
-
-# The variable group is linked to the citizen-dev Key Vault (ctzndv) and must
-# contain at least:
-#   kubeconfig-dev-hr            — kubeconfig minted from the headcount-approval-deployer SA
-#   pflsuperman-registry-user    — ACR push username
-#   pflsuperman-registry-password
-# The Cosmos connection string is injected into the cluster Secret out-of-band
-# (akv2k8s, Secret headcount-mongo) — NOT passed through this pipeline.
-variables:
-  - group: azvault-ctzndev
-
-  - name: helmReleaseName
-    value: headcount-approval-process
-  - name: helmChartPath
-    value: CI/helm
-  - name: helmValuesFile
-    value: CI/helm/values-development.yaml
-  - name: kubeNamespace
-    value: dev-hr
-
-  - name: imageRepository
-    value: citizen-dev/headcount-approval
-
-steps:
-  # Full git history so the container-image-build template can resolve SemVer via gitversion.
-  - checkout: self
-    fetchDepth: 0
-    clean: true
-
-  - task: UseNode@1
-    displayName: Install Node 22
-    inputs:
-      version: '22.x'
-
-  - script: npm ci --prefer-offline
-    displayName: Install dependencies (npm ci)
-
-  - script: npm audit --omit=dev --audit-level=high
-    displayName: Security audit (CVE scan, prod deps only)
-
-  - script: npm run lint
-    displayName: TypeScript type check (tsc --noEmit)
-
-  - script: npm run build
-    displayName: Build (Next.js standalone server)
-
-  # GitVersion CLI — required by the container-image-build template's
-  # `gitversion /showvariable SemVer` call. `update` is idempotent on the
-  # persistent Default-pool agents (plain `install` errors "already installed"
-  # and trips set -e on a re-run). GitVersion.Tool 6.x installs as
-  # `dotnet-gitversion`; symlink to `gitversion` so the template's call resolves.
-  - script: |
-      set -euo pipefail
-      dotnet tool update --global GitVersion.Tool --version 6.*
-      echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-      if [ ! -e "$HOME/.dotnet/tools/gitversion" ] && [ -e "$HOME/.dotnet/tools/dotnet-gitversion" ]; then
-        ln -s "$HOME/.dotnet/tools/dotnet-gitversion" "$HOME/.dotnet/tools/gitversion"
-      fi
-      "$HOME/.dotnet/tools/gitversion" /version
-    displayName: Install GitVersion CLI (dotnet tool, no marketplace dep)
-
-  # Build + push the Node-server image to pflsuperman.azurecr.io. Tag pattern
-  # comes from the template: <SemVer>-<short-sha>. Template defaults the
-  # registry to pflsuperman.azurecr.io, Dockerfile to repo-root /Dockerfile,
-  # and build_context to $(Build.SourcesDirectory) — leave those defaults.
-  - template: container-image-build.yaml@templates
-    parameters:
-      repository: $(imageRepository)
-      container_registry_username: $(pflsuperman-registry-user)
-      container_registry_password: $(pflsuperman-registry-password)
-
-  # Helm deploy — materializes the kubeconfig secret to a tempfile, then runs
-  # helm upgrade --install. Image tag is derived the SAME way the
-  # container-image-build template tags it (gitversion SemVer + short sha) so the
-  # chart runs exactly what was just built. gitversion is on PATH from above.
-  #
-  # No --create-namespace: dev-hr is pre-created by SRE and the scoped deployer
-  # SA intentionally cannot create cluster-scoped namespaces.
-  #
-  # NOTE: gate temporarily widened to include feature/production-e2e-cicd for the
-  # e2e deploy lap. Revert to main-only once the deploy is confirmed stable.
-  - script: |
-      set -euo pipefail
-      IMAGE_TAG="$(gitversion /showvariable SemVer)-$(git rev-parse --short HEAD)"
-      KCFG="$(Agent.TempDirectory)/kubeconfig"
-      printf '%s' "$AKS_KUBECONFIG" > "$KCFG"
-      chmod 600 "$KCFG"
-      export KUBECONFIG="$KCFG"
-      # Scoped connectivity check — the deployer SA can't read kube-system
-      # (cluster-info is Forbidden); list something inside its own namespace.
-      kubectl -n $(kubeNamespace) get serviceaccounts >/dev/null && echo "kubeconfig reaches $(kubeNamespace)"
-      helm upgrade --install $(helmReleaseName) $(helmChartPath) -f $(helmValuesFile) -n $(kubeNamespace) --wait --timeout 5m --set app.image=pflsuperman.azurecr.io/$(imageRepository):${IMAGE_TAG}
-    displayName: Helm upgrade --install (AKS, development)
-    env:
-      # Secret variables from the library aren't auto-exposed to script steps;
-      # pass through explicitly.
-      AKS_KUBECONFIG: $(kubeconfig-dev-hr)
-    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/feature/production-e2e-cicd'))
+extends:
+  template: citizen-dev-app-pipeline.yaml@templates
+  parameters:
+    app: headcount-approval
+    helmReleaseName: headcount-approval-process
+    imageRepository: citizen-dev/headcount-approval
+    namespace: dev-hr
+    kubeconfigVar: kubeconfig-dev-hr
+    requireSso: true
+    nodeBuild: true
+    nodeVersion: '22.x'
+    deployBranch: refs/heads/main
