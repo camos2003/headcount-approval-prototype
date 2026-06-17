@@ -36,7 +36,11 @@ auth:
   replicas: 1
   tenantId: "cb8bd4b8-074f-4349-a712-a8827eeed957"     # PFL / Vomela tenant
   clientId: "<APP_REG_CLIENT_ID>"                       # fill from the app registration (az output)
-  allowedGroup: "c2a972ce-10ac-48f7-b1c7-3108943fec4e"  # "Citizen Developers" Entra group
+  # Entra security groups allowed to sign in (oauth2-proxy emits one --allowed-group
+  # per entry; a user passes if their token's groups claim contains any of these).
+  allowedGroups:
+    - "c2a972ce-10ac-48f7-b1c7-3108943fec4e"  # Citizen Developers
+    - "0c4b8673-1ab7-45bf-a6ff-349527174f11"  # HR
   # Credentials via akv2k8s env-injection ONLY (no k8s Secret). These are the
   # AzureKeyVaultSecret CR names whose vault objects live in ctzndv.
   clientSecretAkvs: headcount-oauth2-client-secret

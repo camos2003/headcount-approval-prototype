@@ -25,8 +25,10 @@ spec:
             - --oidc-issuer-url=https://login.microsoftonline.com/{{ .Values.auth.tenantId }}/v2.0
             - --client-id={{ .Values.auth.clientId }}
             - --redirect-url=https://{{ .Values.app.ingress.host }}/oauth2/callback
-            # Only this Entra security group may sign in.
-            - --allowed-group={{ .Values.auth.allowedGroup }}
+            # Only members of these Entra security groups may sign in (one flag each).
+            {{- range .Values.auth.allowedGroups }}
+            - --allowed-group={{ . }}
+            {{- end }}
             - --oidc-groups-claim=groups
             - --scope=openid email profile
             - --email-domain=*

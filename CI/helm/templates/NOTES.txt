@@ -12,7 +12,7 @@ Persistence — Azure Cosmos DB for MongoDB (db: {{ .Values.mongo.database }}):
 {{- if .Values.auth.enabled }}
 
 SSO — Entra (oauth2-proxy) in front of the app:
-  Only the allowed group ({{ .Values.auth.allowedGroup }}) may sign in.
+  Only the allowed groups ({{ join ", " .Values.auth.allowedGroups }}) may sign in.
   client/cookie secrets injected via @azurekeyvault (no k8s Secret).
 {{- end }}
 
