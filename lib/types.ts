@@ -361,6 +361,9 @@ export type HeadcountRequest = {
   requestType: RequestType;
   roleTitle: string;
   department: string;
+  // Routing inputs (resolved to a specific approver in lib/routing.ts):
+  plant?: string; // plant id — set for direct_labor_backfill; resolves the Plant Manager and (via plant→segment rollup) the HR Partner
+  segment?: string; // segment id — set for sga_backfill + growth_net_new; resolves HR Partner + Segment President
   manager: string;
   justification: string;
   employmentType: EmploymentType;

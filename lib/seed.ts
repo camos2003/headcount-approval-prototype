@@ -7,6 +7,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "direct_labor_backfill",
     roleTitle: "Press Operator",
     department: "Production - St. Paul",
+    plant: "stp",
     manager: "Priya Raman",
     justification:
       "Press cell is down to 3 of 4 operators on second shift. Backfill needed to keep current production schedule for top customer accounts.",
@@ -32,6 +33,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "sga_backfill",
     roleTitle: "Project Manager",
     department: "Operations",
+    segment: "corporate",
     manager: "Marcus Lee",
     justification:
       "Departing PM owned 4 active customer programs representing $2.1M in annual revenue. Without backfill, account managers would absorb scope they aren't trained for.",
@@ -85,6 +87,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "growth_net_new",
     roleTitle: "Sales Consultant - Mid Market",
     department: "Sales",
+    segment: "graphics",
     manager: "Sasha Klein",
     justification:
       "Mid-market segment has 2.3x quota capacity in pipeline coverage. Adding one consultant supports five-boulder revenue growth target for FY27.",
@@ -136,6 +139,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "sga_backfill",
     roleTitle: "Junior Graphic Designer",
     department: "Marketing",
+    segment: "corporate",
     manager: "Noah Patel",
     justification:
       "Support brand refresh and event collateral output. Could potentially be absorbed by contractor pipeline.",
@@ -191,6 +195,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "sga_backfill",
     roleTitle: "Senior Account Manager",
     department: "Sales",
+    segment: "graphics",
     manager: "Sasha Klein",
     justification:
       "Replacement for departing AM on the top-3 enterprise account. Pipeline coverage and customer-relationship continuity require backfill before the current quarter close.",
@@ -249,6 +254,7 @@ export const SEED_REQUESTS: HeadcountRequest[] = [
     requestType: "direct_labor_backfill",
     roleTitle: "Bindery Operator",
     department: "Production - Phoenix",
+    plant: "phx",
     manager: "Priya Raman",
     justification:
       "Backfill for retiring operator. Critical to maintain finishing throughput on long-run jobs.",

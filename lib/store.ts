@@ -5,7 +5,6 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { serverStateStorage } from "./state-storage";
 import {
   HeadcountRequest,
-  ApprovalStage,
   OutOfProcessRequest,
   Notification,
   TA_PARTNERS,
@@ -19,20 +18,11 @@ import {
   SEED_OUT_OF_PROCESS,
   SEED_NOTIFICATIONS,
 } from "./seed";
+import { approverFor, defaultApprover } from "./routing";
 
-// Placeholder approver names by stage. talent_acquisition is retained for
-// orphan-safety (any legacy localStorage data still at pending_talent_acquisition
-// will render with this label) — TA is no longer in any active routing chain.
-const APPROVER_BY_STAGE: Record<ApprovalStage, string> = {
-  plant_manager: "Pat Halverson (Plant Manager)",
-  hr_partner: "Jordan Reyes (HR Partner)",
-  senior_leader: "Morgan Tate (Senior Leader)",
-  segment_president: "Casey Whitfield (Segment President)",
-  talent_acquisition: "Sam Okafor (Talent Acquisition)",
-  functional_leader: "Riley Brennan (Functional Leader)",
-  cro: "Devon Marsh (CRO)",
-  ceo: "Alex Donovan (CEO)",
-};
+// Approvers are resolved per request (by plant / segment) in lib/routing.ts:
+// approverFor(stage, request) returns the specific person, and
+// defaultApprover(stage) is the context-free fallback (out-of-process review).
 
 type NewRequestInput = Omit<
   HeadcountRequest,
@@ -49,8 +39,8 @@ type Store = {
   outOfProcess: OutOfProcessRequest[];
   notifications: Notification[];
   createRequest: (input: NewRequestInput) => string;
-  approve: (id: string, note?: string) => void;
-  reject: (id: string, note?: string) => void;
+  approve: (id: string, note?: string, actorName?: string) => void;
+  reject: (id: string, note?: string, actorName?: string) => void;
   createOutOfProcess: (input: NewOutOfProcessInput) => string;
   decideOutOfProcess: (
     id: string,
@@ -82,7 +72,7 @@ export const useStore = create<Store>()(
         return id;
       },
 
-      approve: (id, note) => {
+      approve: (id, note, actorName) => {
         set((state) => {
           const fanout: Notification[] = [];
           const requests = state.requests.map((r) => {
@@ -98,7 +88,7 @@ export const useStore = create<Store>()(
                 ...r.history,
                 {
                   stage,
-                  approver: APPROVER_BY_STAGE[stage],
+                  approver: actorName ?? approverFor(stage, r).name,
                   decision: "approved",
                   note,
                   timestamp: ts,
@@ -163,7 +153,7 @@ export const useStore = create<Store>()(
         });
       },
 
-      reject: (id, note) => {
+      reject: (id, note, actorName) => {
         set({
           requests: get().requests.map((r) => {
             if (r.id !== id) return r;
@@ -176,7 +166,7 @@ export const useStore = create<Store>()(
                 ...r.history,
                 {
                   stage,
-                  approver: APPROVER_BY_STAGE[stage],
+                  approver: actorName ?? approverFor(stage, r).name,
                   decision: "rejected",
                   note,
                   timestamp: new Date().toISOString(),
@@ -206,7 +196,7 @@ export const useStore = create<Store>()(
               ? {
                   ...r,
                   status: decision,
-                  reviewer: APPROVER_BY_STAGE.hr_partner,
+                  reviewer: defaultApprover("hr_partner").name,
                   reviewNote: note,
                   reviewedAt: new Date().toISOString(),
                 }

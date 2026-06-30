@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Nav } from "@/components/nav";
+import { ProxyBar } from "@/components/proxy-bar";
 
 export const metadata: Metadata = {
   title: "Headcount Approval Portal",
@@ -15,9 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs text-amber-900">
-          <span className="font-semibold">Prototype</span> · Demo data only · Built for client review
-        </div>
+        <ProxyBar />
         <div className="flex min-h-[calc(100vh-34px)]">
           <Nav />
           <main className="flex-1 overflow-auto">

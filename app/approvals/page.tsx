@@ -9,6 +9,8 @@ import {
   REQUEST_TYPE_LABELS,
   stageForStatus,
 } from "@/lib/types";
+import { approverFor, approverContextFor } from "@/lib/routing";
+import { useActingUser } from "@/lib/proxy";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -33,9 +35,47 @@ const ALL_STAGES: ApprovalStage[] = [
 
 export default function ApprovalsPage() {
   const requests = useStore((s) => s.requests);
+  const actingUser = useActingUser();
   const [stage, setStage] = useState<ApprovalStage>("hr_partner");
+  // When testing "as" a specific approver, the queue scopes to that person's
+  // items by default; "See all" lifts the scope. The manual per-person filter
+  // (approverEmail) only applies in the Admin / see-everything view.
+  const [showAll, setShowAll] = useState(false);
+  const [approverEmail, setApproverEmail] = useState<string | null>(null);
+  const scopeToActing = !!actingUser && !showAll;
 
-  const pending = requests.filter((r) => stageForStatus(r.status) === stage);
+  const mineAt = (s: ApprovalStage, r: (typeof requests)[number]) =>
+    approverFor(s, r).email === actingUser?.email;
+
+  const stageCount = (s: ApprovalStage) =>
+    requests.filter(
+      (r) => stageForStatus(r.status) === s && (!scopeToActing || mineAt(s, r)),
+    ).length;
+
+  const inStage = requests.filter(
+    (r) =>
+      stageForStatus(r.status) === stage && (!scopeToActing || mineAt(stage, r)),
+  );
+  // Distinct approvers among the in-stage requests (Admin view only).
+  const approvers = scopeToActing
+    ? []
+    : Array.from(
+        new Map(
+          inStage.map((r) => {
+            const a = approverFor(stage, r);
+            return [a.email, a] as const;
+          }),
+        ).values(),
+      );
+  const pending =
+    !scopeToActing && approverEmail
+      ? inStage.filter((r) => approverFor(stage, r).email === approverEmail)
+      : inStage;
+
+  function selectStage(s: ApprovalStage) {
+    setStage(s);
+    setApproverEmail(null); // clear the person filter when switching stage
+  }
 
   return (
     <div className="space-y-8">
@@ -49,16 +89,38 @@ export default function ApprovalsPage() {
         </p>
       </div>
 
+      {actingUser && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-900">
+          <span>
+            {scopeToActing ? (
+              <>
+                Showing <span className="font-semibold">{actingUser.name}</span>
+                ’s queue — requests waiting on them.
+              </>
+            ) : (
+              <>
+                Viewing <span className="font-semibold">all</span> requests as{" "}
+                {actingUser.name}.
+              </>
+            )}
+          </span>
+          <button
+            onClick={() => setShowAll((v) => !v)}
+            className="rounded-full border border-indigo-300 bg-white px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+          >
+            {scopeToActing ? "See all" : "Show only mine"}
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {ALL_STAGES.map((s) => {
-          const count = requests.filter(
-            (r) => stageForStatus(r.status) === s,
-          ).length;
+          const count = stageCount(s);
           const active = stage === s;
           return (
             <button
               key={s}
-              onClick={() => setStage(s)}
+              onClick={() => selectStage(s)}
               className={cn(
                 "inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
                 active
@@ -77,6 +139,45 @@ export default function ApprovalsPage() {
           );
         })}
       </div>
+
+      {approvers.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Approver:
+          </span>
+          <button
+            onClick={() => setApproverEmail(null)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              approverEmail === null
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border bg-background text-muted-foreground hover:bg-accent",
+            )}
+          >
+            Everyone ({inStage.length})
+          </button>
+          {approvers.map((a) => {
+            const count = inStage.filter(
+              (r) => approverFor(stage, r).email === a.email,
+            ).length;
+            const active = approverEmail === a.email;
+            return (
+              <button
+                key={a.email}
+                onClick={() => setApproverEmail(a.email)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-background text-muted-foreground hover:bg-accent",
+                )}
+              >
+                {a.name} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {pending.length === 0 ? (
         <Card>
@@ -115,6 +216,28 @@ export default function ApprovalsPage() {
                       {formatCurrency(r.salaryMax)} · start{" "}
                       {formatDate(r.startDate)}
                     </div>
+                    {(() => {
+                      const ctx = approverContextFor(stage, r);
+                      return (
+                        <div className="mt-1 text-xs">
+                          <span className="text-muted-foreground">→ </span>
+                          <span className="font-medium text-foreground">
+                            {ctx.approver.name}
+                          </span>
+                          {ctx.scope && (
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              {ctx.scope}
+                            </span>
+                          )}
+                          {ctx.unmapped && (
+                            <span className="ml-1 text-amber-700">
+                              (no mapping — HR to assign)
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <Button variant="outline" size="sm">
                     Review <ArrowRight className="h-4 w-4" />

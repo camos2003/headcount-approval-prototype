@@ -14,6 +14,12 @@ import {
   stageForStatus,
   ApprovalStage,
 } from "@/lib/types";
+import {
+  approverContextFor,
+  plantForRequest,
+  segmentForRequest,
+} from "@/lib/routing";
+import { useActingUser, useProxy } from "@/lib/proxy";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -58,6 +64,8 @@ function RequestDetailInner() {
   const request = useStore((s) => s.requests.find((r) => r.id === id));
   const approve = useStore((s) => s.approve);
   const reject = useStore((s) => s.reject);
+  const actingUser = useActingUser();
+  const setActingUser = useProxy((s) => s.setActingUser);
   const [note, setNote] = useState("");
 
   if (!request) {
@@ -94,11 +102,11 @@ function RequestDetailInner() {
     : null;
 
   function onApprove() {
-    approve(request!.id, note.trim() || undefined);
+    approve(request!.id, note.trim() || undefined, actingUser?.name);
     setNote("");
   }
   function onReject() {
-    reject(request!.id, note.trim() || undefined);
+    reject(request!.id, note.trim() || undefined, actingUser?.name);
     setNote("");
   }
 
@@ -207,9 +215,39 @@ function RequestDetailInner() {
                               </div>
                             )}
                           </div>
+                        ) : isCurrent ? (
+                          (() => {
+                            const ctx = approverContextFor(stage, request);
+                            return (
+                              <div className="mt-1 text-sm">
+                                <span className="text-muted-foreground">
+                                  Waiting on{" "}
+                                </span>
+                                <span className="font-medium text-foreground">
+                                  {ctx.approver.name}
+                                </span>
+                                {ctx.scope && (
+                                  <span className="text-muted-foreground">
+                                    {" · "}
+                                    {ctx.scope}
+                                  </span>
+                                )}
+                                {ctx.unmapped && (
+                                  <span className="ml-1 text-amber-700">
+                                    (no mapping — HR to assign)
+                                  </span>
+                                )}
+                                {ctx.backup && (
+                                  <div className="text-xs text-muted-foreground">
+                                    Backup: {ctx.backup.name}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()
                         ) : (
                           <div className="mt-1 text-sm text-muted-foreground">
-                            {isCurrent ? "In review" : "Not yet reached"}
+                            Not yet reached
                           </div>
                         )}
                       </div>
@@ -326,34 +364,74 @@ function RequestDetailInner() {
           )}
 
           {/* ── Decision panel ── */}
-          {!isTerminal && (
-            <Card>
-              <CardContent className="space-y-4 p-6">
-                <div>
-                  <h2 className="font-semibold">
-                    Your decision · {STAGE_LABELS[currentStage as ApprovalStage]}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Approving routes this to the next approver. Rejecting
-                    closes the request.
-                  </p>
-                </div>
-                <Textarea
-                  placeholder="Add a note (optional)"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={onReject}>
-                    <X className="h-4 w-4" /> Reject
-                  </Button>
-                  <Button onClick={onApprove}>
-                    <Check className="h-4 w-4" /> Approve
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          {!isTerminal &&
+            (() => {
+              const ctx = approverContextFor(
+                currentStage as ApprovalStage,
+                request,
+              );
+              const canAct =
+                !actingUser || actingUser.email === ctx.approver.email;
+              return (
+                <Card>
+                  <CardContent className="space-y-4 p-6">
+                    <div>
+                      <h2 className="font-semibold">
+                        {canAct
+                          ? `Your decision · ${STAGE_LABELS[currentStage as ApprovalStage]}`
+                          : `Waiting on ${ctx.approver.name}`}
+                      </h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        This stage routes to{" "}
+                        <span className="font-medium text-foreground">
+                          {ctx.approver.name}
+                        </span>
+                        {ctx.scope ? ` · ${ctx.scope}` : ""}.{" "}
+                        {canAct
+                          ? "Approving advances it to the next approver; rejecting closes the request."
+                          : `You're viewing as ${actingUser!.name}, so you can't act on this stage.`}
+                      </p>
+                    </div>
+
+                    {canAct ? (
+                      <>
+                        <Textarea
+                          placeholder="Add a note (optional)"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                        />
+                        <div className="flex justify-end gap-2">
+                          <Button variant="outline" onClick={onReject}>
+                            <X className="h-4 w-4" /> Reject
+                          </Button>
+                          <Button onClick={onApprove}>
+                            <Check className="h-4 w-4" /> Approve
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-end">
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            setActingUser({
+                              name: ctx.approver.name,
+                              email: ctx.approver.email,
+                              role: `${STAGE_LABELS[currentStage as ApprovalStage]}${
+                                ctx.scope ? ` · ${ctx.scope}` : ""
+                              }`,
+                              group: "",
+                            })
+                          }
+                        >
+                          Switch to {ctx.approver.name} to act
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })()}
         </div>
 
         <div className="space-y-6">
@@ -361,6 +439,15 @@ function RequestDetailInner() {
             <CardContent className="space-y-4 p-6">
               <h2 className="font-semibold">Details</h2>
               <Detail label="Level" value={request.level} />
+              {plantForRequest(request) && (
+                <Detail label="Plant" value={plantForRequest(request)!.name} />
+              )}
+              {segmentForRequest(request) && (
+                <Detail
+                  label="Segment"
+                  value={segmentForRequest(request)!.name}
+                />
+              )}
               <Detail
                 label="Employment"
                 value={request.employmentType.replace("_", "-")}

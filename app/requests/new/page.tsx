@@ -17,6 +17,11 @@ import {
   YesNo,
   BonusMode,
 } from "@/lib/types";
+import {
+  plantOptions,
+  segmentOptions,
+  approverContextFor,
+} from "@/lib/routing";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -48,6 +53,8 @@ export default function NewRequestPage() {
   const [form, setForm] = useState({
     roleTitle: "",
     department: DEPARTMENTS[0],
+    plant: "",
+    segment: "",
     manager: "",
     justification: "",
     employmentType: "full_time" as const,
@@ -86,6 +93,24 @@ export default function NewRequestPage() {
     requestType === "sga_backfill" || requestType === "growth_net_new";
   const isBackfill =
     requestType === "direct_labor_backfill" || requestType === "sga_backfill";
+  const isDirectLabor = requestType === "direct_labor_backfill";
+  const usesSegment = requiresTree; // sga_backfill + growth_net_new
+
+  // Live "routes to" preview — same resolver the approvals queue uses.
+  const plantRoute =
+    isDirectLabor && form.plant
+      ? approverContextFor("plant_manager", { plant: form.plant })
+      : null;
+  const segmentHrRoute =
+    usesSegment && form.segment
+      ? approverContextFor("hr_partner", { segment: form.segment })
+      : null;
+  const segmentPresRoute =
+    usesSegment && form.segment
+      ? approverContextFor("segment_president", { segment: form.segment })
+      : null;
+  const routingIncomplete =
+    (isDirectLabor && !form.plant) || (usesSegment && !form.segment);
 
   // Decision tree completeness
   const treeComplete = (() => {
@@ -119,6 +144,7 @@ export default function NewRequestPage() {
   const cannotSubmit = Boolean(
     treeOutcome === "do_not_backfill" ||
       !requestType ||
+      routingIncomplete ||
       (requiresTree && !treeComplete) ||
       (overrideRequired && overrideJustification.trim().length < 10),
   );
@@ -131,6 +157,8 @@ export default function NewRequestPage() {
       requestType,
       roleTitle: form.roleTitle,
       department: form.department,
+      plant: isDirectLabor ? form.plant : undefined,
+      segment: usesSegment ? form.segment : undefined,
       manager: form.manager,
       justification: form.justification,
       employmentType: form.employmentType,
@@ -259,7 +287,7 @@ export default function NewRequestPage() {
                 placeholder="e.g. Press Operator"
               />
             </Field>
-            <Field label="Department / Site">
+            <Field label="Department">
               <Select
                 value={form.department}
                 onChange={(e) => update("department", e.target.value)}
@@ -314,6 +342,77 @@ export default function NewRequestPage() {
                 <option value="high">High</option>
               </Select>
             </Field>
+          </CardContent>
+        </Card>
+
+        {/* ── Approval routing ── */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Approval routing</CardTitle>
+            <CardDescription>
+              {isDirectLabor
+                ? "Which plant is this role at? The request routes to that plant's manager."
+                : "Which segment owns this role? This routes HR Partner and Segment President review."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5 md:grid-cols-2">
+            {isDirectLabor ? (
+              <Field label="Plant" required>
+                <Select
+                  value={form.plant}
+                  onChange={(e) => update("plant", e.target.value)}
+                >
+                  <option value="" disabled>
+                    Select a plant…
+                  </option>
+                  {plantOptions().map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <Field label="Segment" required>
+                <Select
+                  value={form.segment}
+                  onChange={(e) => update("segment", e.target.value)}
+                >
+                  <option value="" disabled>
+                    Select a segment…
+                  </option>
+                  {segmentOptions().map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <div className="flex items-end">
+              {isDirectLabor && plantRoute && (
+                <RoutesTo
+                  unmapped={plantRoute.unmapped}
+                  lines={[
+                    `Plant Manager: ${plantRoute.approver.name}${
+                      plantRoute.scope ? ` · ${plantRoute.scope}` : ""
+                    }`,
+                    plantRoute.backup
+                      ? `Backup: ${plantRoute.backup.name}`
+                      : null,
+                  ]}
+                />
+              )}
+              {usesSegment && segmentHrRoute && segmentPresRoute && (
+                <RoutesTo
+                  unmapped={segmentHrRoute.unmapped}
+                  lines={[
+                    `HR Partner: ${segmentHrRoute.approver.name}`,
+                    `Segment President: ${segmentPresRoute.approver.name}`,
+                  ]}
+                />
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -621,6 +720,36 @@ function Field({
         {required && <span className="text-destructive"> *</span>}
       </Label>
       {children}
+    </div>
+  );
+}
+
+function RoutesTo({
+  lines,
+  unmapped,
+}: {
+  lines: (string | null)[];
+  unmapped?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "w-full rounded-md border p-3 text-xs",
+        unmapped
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : "border-primary/20 bg-primary/5 text-foreground",
+      )}
+    >
+      <div className="font-semibold">
+        {unmapped
+          ? "⚠ No mapping found — HR will assign an approver"
+          : "Routes to"}
+      </div>
+      {lines.filter(Boolean).map((l, i) => (
+        <div key={i} className="mt-0.5 text-foreground/80">
+          {l}
+        </div>
+      ))}
     </div>
   );
 }
