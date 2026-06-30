@@ -1,15 +1,15 @@
-# Headcount Approval Portal — Prototype
+# Headcount Approval Portal
 
 > [!IMPORTANT]
-> **Demo data only.** This is a clickable prototype for stakeholder review. Data lives in each visitor's browser via `localStorage` — there is no backend, no authentication, and no saved records. Use the **Reset demo data** button in the sidebar to re-walk the flow at any time.
+> **Live on the dev environment.** Deployed to AKS (namespace `dev-hr`) at **https://headcount.pfl.dev**, behind Microsoft Entra SSO, with data persisted in **Azure Cosmos DB for MongoDB**. It currently runs with **synthetic seed data** — treat it as Confidential (HR) as real data is added. Run locally without a database and it falls back to seed data (see [Running locally](#running-locally)).
 
-A working demo of a program that routes manager requests for new headcount through Vomela's hiring approval flow. Routing varies by request type (Direct Labor, SG&A backfill, Growth / Net New) and runs through stages like Plant Manager, HR Partner, Senior Leader, Segment President, CRO, and CEO.
+A program that routes manager requests for new headcount through Vomela's hiring approval flow. Routing varies by request type (Direct Labor, SG&A backfill, Growth / Net New) and runs through stages like Plant Manager, HR Partner, Senior Leader, Segment President, CRO, and CEO.
 
-Built with Next.js + Tailwind. No backend required for the prototype — demo data is stored in the browser so anyone can click through a full approval flow.
+Built with Next.js (App Router) + Tailwind, persisted to Azure Cosmos DB for MongoDB via the `/api/state` route, and gated by Entra SSO (oauth2-proxy). Deployed to AKS via Bitbucket Pipelines on the shared `citizen-dev-app-pipeline` template.
 
 ---
 
-## What's in the prototype
+## What's in the app
 
 - **Dashboard** — Clickable status cards (In review / Approved / Rejected) that drill down into a filtered list, with "In review" grouping requests by the stage they're waiting on
 - **New request** — Manager submission form with role basics, comp band, start date, justification, and urgency, plus a decision tree for SG&A and Growth roles
@@ -22,69 +22,56 @@ Seeded with sample requests covering every status: pending at each stage, approv
 
 ---
 
-## Share it with your client
-
-### Option 1 — One-click deploy to a public URL (recommended)
-
-This gives you a live link like `headcount-approval-prototype.vercel.app` to send the client.
-
-1. Click this button:
-
-   [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcamos2003%2Fheadcount-approval-prototype&project-name=headcount-approval-prototype&repository-name=headcount-approval-prototype)
-
-2. Sign in with GitHub, accept the defaults, and click **Deploy**
-3. Copy the URL Vercel gives you and share it
-
-Every new commit to `main` auto-redeploys. Free tier is plenty for a client demo.
-
-### Option 2 — Run locally on your laptop for a walkthrough
+## Running locally
 
 ```bash
-git clone https://github.com/camos2003/headcount-approval-prototype.git
-cd headcount-approval-prototype
+git clone https://bitbucket.org/pfllink/headcount-approval-process.git
+cd headcount-approval-process
 npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. Requires [Node.js](https://nodejs.org) (LTS).
 
-Requires [Node.js](https://nodejs.org) (LTS).
+Without a database connection the app runs on **sample seed data** — fine for UI, form, and routing changes (your edits won't persist on refresh). To exercise the real save path locally, copy `.env.example` to `.env.local` and set `MONGODB_URI` to a dev Cosmos connection string (ask Engineering). See [`.env.example`](./.env.example) for the variable details.
 
-### Option 3 — Temporary tunnel for a quick demo
+> **Folder name note:** a fresh clone creates `headcount-approval-process` (the Bitbucket repo name); existing machines may have it as `headcount-approval-design`. Same project, either way.
 
-With `npm run dev` running, in a second terminal:
+## How it's deployed
 
-```bash
-npx localtunnel --port 3000
-```
-
-Share the URL it gives you. Works only while your laptop and dev server are running.
+- **Source of truth:** Bitbucket — `pfllink/headcount-approval-process`. (The old GitHub `camos2003/headcount-approval-prototype` repo is retired.)
+- **Pipeline:** Bitbucket Pipelines on the shared `citizen-dev-app-pipeline` template — builds the image (Azure ACR), then `helm upgrade` deploys to AKS.
+- **Environment:** AKS cluster `aks`, namespace `dev-hr`. Live at **https://headcount.pfl.dev** (public ingress, gated by Entra SSO via oauth2-proxy).
+- **Publishing a change:** open a pull request; merging to `main` runs the pipeline and deploys. For small fixes, pushing to `main` deploys directly.
+- **Rolling back:** revert the offending commit and push (the pipeline redeploys the previous state), or have SRE roll back the Helm release / redeploy a prior image. (No longer Vercel.)
+- **Database & secrets ops:** see [`OPS-COSMOS-SETUP.md`](./OPS-COSMOS-SETUP.md).
 
 ---
 
-## What this prototype is (and isn't)
+## What's built, and what's still ahead
 
-**It is:** a clickable demonstration of the user experience, approval routing, and data model. Good for scoping conversations, stakeholder buy-in, and sign-off on the workflow.
+**Built:** the full user experience and approval routing; **Entra SSO authentication**; a **persistent database** (Azure Cosmos DB for MongoDB) behind the `/api/state` route; CI/CD to AKS via Helm + Bitbucket Pipelines.
 
-**It isn't:** production-ready. Missing pieces the client should expect to scope next:
+**Still ahead** (scope as the app moves to real HR data and a production environment):
 
-- Authentication and real users (currently anyone sees all requests)
-- Persistent database (data lives in each visitor's browser)
-- Email / Slack notifications to approvers
+- Email / Slack notifications to approvers (today notifications are in-app only)
 - HRIS integration (Workday, Paycom, ADP, etc.)
 - Audit export, reporting, budget ties, org-chart-based routing
-- Role-based views (manager vs. approver vs. HRBP)
+- Per-role views (manager vs. approver vs. HRBP) and app-layer authorization on `/api/state` (today the route trusts the SSO gate at the ingress)
+- Promotion from `dev-hr` to a production environment with real data
 
-See [`headcount-approval-architecture.pdf`](./headcount-approval-architecture.pdf) for a one-page architecture & hosting brief intended for internal IT review.
+See [`headcount-approval-architecture.pdf`](./headcount-approval-architecture.pdf) and [`ENGINEERING-BRIEF-AUTH-AUDIT.md`](./ENGINEERING-BRIEF-AUTH-AUDIT.md) for architecture and the auth audit.
 
 ---
 
 ## Stack
 
-- Next.js 14 (App Router), TypeScript
+- Next.js 16 (App Router), TypeScript
 - Tailwind CSS + shadcn/ui-style components
-- Zustand + `localStorage` for demo state
+- Zustand store persisted via the `/api/state` route → Azure Cosmos DB for MongoDB
+- Entra SSO (oauth2-proxy) enforced at the ingress
 - Lucide icons
+- Deployed on AKS via Helm + Bitbucket Pipelines
 
 ---
 
@@ -96,18 +83,18 @@ See [`headcount-approval-architecture.pdf`](./headcount-approval-architecture.pd
 | **Backup maintainer** | Joe Mies — joe.mies@vomela.com |
 | **What this app does** | Routes manager headcount requests through Vomela's multi-level approval chain (Plant Manager → HR Partner → Senior Leader → Segment President → CRO / CEO, varying by request type: Direct Labor Backfill, SG&A Backfill, Growth / Net New). |
 | **Who depends on it** | Hiring managers, HR Partners, and all leadership in the approval chain. |
-| **Impact if unavailable** | Low (prototype / pre-production). In production: managers fall back to email-based approval. No revenue impact. |
-| **How to deploy** | See [Share it with your client](#share-it-with-your-client) above — one-click Vercel deploy or `npm run dev` locally. |
-| **How to roll back** | On Vercel: Deployments tab → select previous deployment → Promote to Production. |
-| **Known failure modes** | `localStorage` is unavailable in some private/incognito browsing modes — app will load but state will not persist between page refreshes. |
+| **Impact if unavailable** | Pre-production (dev environment, synthetic data). Managers fall back to email-based approval if unavailable. No revenue impact. |
+| **How to deploy** | Push / merge to `main` on Bitbucket (`pfllink/headcount-approval-process`) → Bitbucket Pipelines builds and `helm upgrade` deploys to AKS `dev-hr`. See [How it's deployed](#how-its-deployed). |
+| **How to roll back** | Revert the commit and push (the pipeline redeploys the previous state), or have SRE roll back the Helm release / redeploy a prior image. (No longer Vercel.) |
+| **Known failure modes** | If `MONGODB_URI` / the `headcount-mongo` secret is missing or Cosmos is unreachable, `/api/state` returns 500 and the UI falls back to seed data (writes don't persist). SSO / oauth2-proxy misconfiguration blocks access at the ingress. |
 | **Escalation** | If neither owner nor backup is available, contact the Vomela Engineering team. |
-| **Last reviewed** | 2026-05-17 |
+| **Last reviewed** | 2026-06-19 |
 
 ---
 
 ## Data Inventory
 
-> Required for P1-08 (PII & Regulated Data Identification). All fields below are currently populated with **fake demo data only**. This inventory documents what will be present when the app handles real data in production.
+> Required for P1-08 (PII & Regulated Data Identification). The app now persists data in Azure Cosmos DB for MongoDB; today the `hr` database holds **synthetic seed data only**. This inventory documents what will be present when the app handles real data in production.
 
 | Field | Location in code | Data class | Contains real PII? | Retention notes |
 |-------|-----------------|------------|--------------------|-----------------|
